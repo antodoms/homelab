@@ -12,22 +12,18 @@ wazuh:
         requests:
           cpu: 200m
           memory: 512Mi
-      # 20Gi: VD RocksDB feed needs ~7G + headroom for compaction; 10Gi still too small
-      storageSize: 20Gi
+      # 30Gi: the VD feed reached ~19G (queue/vd 14G + vd_updater 5G) and filled 20Gi
+      storageSize: 30Gi
       storageClass: mayastor-sc
       # Tune ossec.conf: disable rootcheck/SCA, enable vuln-detector on schedule,
       # restrict syscheck to critical dirs, ignore container runtime noise,
       # add a syslog remote listener for Falcosidekick → Wazuh ingestion,
-      # and configure integratord to forward level>=10 alerts to Keep
+      # and configure integratord to forward level>=10 alerts to Keep.
+      # The chart already wraps extraConf in <ossec_config>; adding our own
+      # wrapper nests it, and Wazuh rejects the nested block.
       extraConf: |
-        <ossec_config>
           <rootcheck><disabled>yes</disabled></rootcheck>
           <sca><enabled>no</enabled></sca>
-          <vulnerability-detector>
-            <enabled>yes</enabled>
-            <interval>24h</interval>
-            <run_on_start>no</run_on_start>
-          </vulnerability-detector>
           <!-- Override upstream chart default of 60m to prevent disk exhaustion -->
           <vulnerability-detection>
             <enabled>yes</enabled>
@@ -58,7 +54,6 @@ wazuh:
             <level>10</level>
             <alert_format>json</alert_format>
           </integration>
-        </ossec_config>
       # Mount the custom Keep integration script (ConfigMap) into the integrations dir
       additionalVolumes:
         - name: keep-integration
@@ -84,13 +79,12 @@ wazuh:
       storageSize: 5Gi
       storageClass: mayastor-sc
       extraConf: |
-        <ossec_config>
           <rootcheck><disabled>yes</disabled></rootcheck>
           <sca><enabled>no</enabled></sca>
-          <!-- VD disabled on worker: only master runs it to avoid filling the 5Gi queue PVC -->
-          <vulnerability-detector>
+          <!-- VD disabled on worker: only master runs it; the feed (~19G) would fill this PVC -->
+          <vulnerability-detection>
             <enabled>no</enabled>
-          </vulnerability-detector>
+          </vulnerability-detection>
           <syscheck>
             <ignore>/var/log</ignore>
             <ignore>/var/lib/containerd</ignore>
@@ -101,7 +95,6 @@ wazuh:
             <ignore type="sregex">.log$|.tmp$|.swp$</ignore>
             <directories realtime="yes" check_all="yes">/etc,/usr/bin,/usr/sbin,/bin,/sbin</directories>
           </syscheck>
-        </ossec_config>
 
     # Custom rules for Falco alerts and homelab-specific promotions/suppressions
     localRules: |
