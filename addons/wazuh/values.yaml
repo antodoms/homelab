@@ -2,6 +2,9 @@ wazuh:
   # Wazuh Manager
   wazuh:
     master:
+      # Certs are mounted with subPath and only read at startup; restart on renewal
+      annotations:
+        secret.reloader.stakater.com/reload: "filebeat-tls"
       resources:
         limits:
           cpu: "1"
@@ -69,6 +72,8 @@ wazuh:
 
     worker:
       replicas: 1
+      annotations:
+        secret.reloader.stakater.com/reload: "filebeat-tls"
       resources:
         limits:
           cpu: "1"
@@ -183,6 +188,8 @@ wazuh:
   # Wazuh Indexer (OpenSearch)
   indexer:
     replicas: 1
+    annotations:
+      secret.reloader.stakater.com/reload: "node-tls,admin-tls"
     # Init container to set vm.max_map_count (required by OpenSearch)
     sysctlImage:
       enabled: true
@@ -342,6 +349,8 @@ wazuh:
   # Wazuh Dashboard (OpenSearch Dashboards)
   dashboard:
     replicas: 1
+    annotations:
+      secret.reloader.stakater.com/reload: "dashboard-tls"
     resources:
       limits:
         cpu: "1"
@@ -403,6 +412,11 @@ wazuh:
       requests:
         cpu: 50m
         memory: 128Mi
+
+  # Internal CA only; a 1-year lifetime means fewer renewal restarts
+  certificates:
+    duration: 8760h # 365d
+    renewBefore: 720h # 30d
 
   # Disable bundled cert-manager (already deployed in cluster)
   cert-manager:

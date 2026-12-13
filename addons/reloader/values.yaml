@@ -1,0 +1,6 @@
+reloader:
+  reloader:
+    # Only act on workloads that opt in via annotations (e.g. wazuh, whose
+    # cert-manager certs are mounted with subPath and never hot-reload).
+    autoReloadAll: false
+    watchGlobally: true
