@@ -26,7 +26,7 @@ falco:
     file_output:
       enabled: false
 
-  # Falcosidekick: dual output — syslog to Wazuh (SIEM/forensics) + webhook to Keep (alerting)
+  # Falcosidekick: syslog to Wazuh (SIEM/forensics) + Alertmanager (alerting)
   falcosidekick:
     enabled: true
     replicaCount: 1
@@ -37,10 +37,10 @@ falco:
         port: "514"
         protocol: "tcp"
         minimumpriority: "notice"
-      # Keep direct webhook for immediate alerting (bypasses Wazuh rule promotion)
-      webhook:
-        address: "http://keep-backend.keep:8080/alerts/event/falco"
-        minimumpriority: "notice"
+      # Alertmanager (kube-prometheus-stack) for alerting, alongside Prometheus alerts
+      alertmanager:
+        hostport: "http://kube-prometheus-stack-alertmanager.kube-prometheus-stack.svc:9093"
+        minimumpriority: "warning"
 
   # Suppress noisy homelab rules
   customRules:
