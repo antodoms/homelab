@@ -123,10 +123,6 @@ keep:
   enable: true
   createNamespace: true
 
-# Fleet (fleetdm) - osquery device management for home network devices
-fleet:
-  enable: true
-  createNamespace: true
 # Claude agent - Claude Code Remote Control server with read-only cluster access
 claudeAgent:
   enable: true
