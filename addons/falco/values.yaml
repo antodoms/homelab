@@ -33,7 +33,7 @@ falco:
     config:
       # Wazuh manager syslog listener (port 514, configured in wazuh extraConf)
       syslog:
-        host: "wazuh-manager-master-svc.wazuh.svc.cluster.local"
+        host: "wazuh-manager-syslog.wazuh.svc.cluster.local"
         port: "514"
         protocol: "tcp"
         minimumpriority: "notice"

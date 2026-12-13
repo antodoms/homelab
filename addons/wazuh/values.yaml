@@ -12,40 +12,28 @@ wazuh:
         requests:
           cpu: 200m
           memory: 512Mi
-      # 30Gi: the VD feed reached ~19G (queue/vd 14G + vd_updater 5G) and filled 20Gi
+      # 30Gi is now oversized (VD is off) but the PVC is already resized and
+      # volumeClaimTemplates are immutable, so leave it.
       storageSize: 30Gi
       storageClass: mayastor-sc
-      # Tune ossec.conf: disable rootcheck/SCA, enable vuln-detector on schedule,
-      # restrict syscheck to critical dirs, ignore container runtime noise,
-      # add a syslog remote listener for Falcosidekick → Wazuh ingestion,
-      # and configure integratord to forward level>=10 alerts to Keep.
+      # Talos is immutable (read-only rootfs, no package manager), so host
+      # inventory, FIM, rootcheck/SCA and vulnerability detection only ever
+      # saw this container, and the VD feed (~19G) filled the PVC. Wazuh's
+      # job here is Falco ingestion (syslog :514) and forwarding to Keep.
       # The chart already wraps extraConf in <ossec_config>; adding our own
       # wrapper nests it, and Wazuh rejects the nested block.
       extraConf: |
           <rootcheck><disabled>yes</disabled></rootcheck>
           <sca><enabled>no</enabled></sca>
-          <!-- Override upstream chart default of 60m to prevent disk exhaustion -->
-          <vulnerability-detection>
-            <enabled>yes</enabled>
-            <index-status>yes</index-status>
-            <feed-update-interval>24h</feed-update-interval>
-          </vulnerability-detection>
-          <syscheck>
-            <ignore>/var/log</ignore>
-            <ignore>/var/lib/containerd</ignore>
-            <ignore>/var/lib/kubelet</ignore>
-            <ignore>/var/lib/docker</ignore>
-            <ignore>/run</ignore>
-            <ignore>/tmp</ignore>
-            <ignore type="sregex">.log$|.tmp$|.swp$</ignore>
-            <directories realtime="yes" check_all="yes">/etc,/usr/bin,/usr/sbin,/bin,/sbin</directories>
-          </syscheck>
-          <!-- Syslog listener for Falcosidekick ingestion (replaces hostPath file approach) -->
+          <syscheck><disabled>yes</disabled></syscheck>
+          <wodle name="syscollector"><disabled>yes</disabled></wodle>
+          <vulnerability-detection><enabled>no</enabled></vulnerability-detection>
+          <!-- Syslog listener for Falcosidekick (Service wazuh-manager-syslog) -->
           <remote>
             <connection>syslog</connection>
             <port>514</port>
             <protocol>tcp</protocol>
-            <allowed-ips>0.0.0.0/0</allowed-ips>
+            <allowed-ips>10.244.0.0/16</allowed-ips>
           </remote>
           <!-- Forward level>=10 alerts to Keep via custom integration script -->
           <integration>
@@ -54,6 +42,25 @@ wazuh:
             <level>10</level>
             <alert_format>json</alert_format>
           </integration>
+      networkPolicy:
+        extraIngresses:
+          # Falcosidekick -> syslog listener
+          - ports:
+              - port: 514
+                protocol: TCP
+            from:
+              - namespaceSelector:
+                  matchLabels:
+                    kubernetes.io/metadata.name: falco
+        extraEgresses:
+          # integratord -> Keep
+          - ports:
+              - port: 8080
+                protocol: TCP
+            to:
+              - namespaceSelector:
+                  matchLabels:
+                    kubernetes.io/metadata.name: keep
       # Mount the custom Keep integration script (ConfigMap) into the integrations dir
       additionalVolumes:
         - name: keep-integration
@@ -65,36 +72,9 @@ wazuh:
           mountPath: /var/ossec/integrations/custom-keep
           subPath: custom-keep
 
+    # A single manager is plenty for one homelab cluster
     worker:
-      replicas: 1
-      annotations:
-        secret.reloader.stakater.com/reload: "filebeat-tls"
-      resources:
-        limits:
-          cpu: "1"
-          memory: 1Gi
-        requests:
-          cpu: 200m
-          memory: 512Mi
-      storageSize: 5Gi
-      storageClass: mayastor-sc
-      extraConf: |
-          <rootcheck><disabled>yes</disabled></rootcheck>
-          <sca><enabled>no</enabled></sca>
-          <!-- VD disabled on worker: only master runs it; the feed (~19G) would fill this PVC -->
-          <vulnerability-detection>
-            <enabled>no</enabled>
-          </vulnerability-detection>
-          <syscheck>
-            <ignore>/var/log</ignore>
-            <ignore>/var/lib/containerd</ignore>
-            <ignore>/var/lib/kubelet</ignore>
-            <ignore>/var/lib/docker</ignore>
-            <ignore>/run</ignore>
-            <ignore>/tmp</ignore>
-            <ignore type="sregex">.log$|.tmp$|.swp$</ignore>
-            <directories realtime="yes" check_all="yes">/etc,/usr/bin,/usr/sbin,/bin,/sbin</directories>
-          </syscheck>
+      enabled: false
 
     # Custom rules for Falco alerts and homelab-specific promotions/suppressions
     localRules: |
@@ -396,15 +376,11 @@ wazuh:
           subjectKey: email
           rolesKey: email
 
-  # Wazuh Agent DaemonSet
+  # Wazuh Agent DaemonSet: disabled. On Talos the agent only sees its own
+  # container (no host packages, read-only rootfs); runtime detection comes
+  # from Falco instead.
   agent:
-    resources:
-      limits:
-        cpu: 200m
-        memory: 256Mi
-      requests:
-        cpu: 50m
-        memory: 128Mi
+    enabled: false
 
   # Internal CA only; a 1-year lifetime means fewer renewal restarts
   certificates:

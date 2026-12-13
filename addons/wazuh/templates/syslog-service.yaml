@@ -1,0 +1,16 @@
+# Falcosidekick's syslog output target. The chart only exposes syslog on the
+# worker, which is disabled here, so point a Service at the master directly.
+apiVersion: v1
+kind: Service
+metadata:
+  name: wazuh-manager-syslog
+  namespace: {{ .Release.Namespace }}
+spec:
+  selector:
+    app: wazuh-manager
+    node-type: master
+  ports:
+    - name: syslog
+      port: 514
+      targetPort: 514
+      protocol: TCP
