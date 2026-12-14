@@ -26,10 +26,26 @@ falco:
     file_output:
       enabled: false
 
+  # Prometheus metrics (per-rule event counters, drops, resource usage) and the
+  # Falco dashboard; Grafana's sidecar picks up grafana_dashboard=1 ConfigMaps
+  # from every namespace.
+  metrics:
+    enabled: true
+  serviceMonitor:
+    create: true
+  grafana:
+    dashboards:
+      enabled: true
+
   # Falcosidekick: syslog to Wazuh (SIEM/forensics) + Alertmanager (alerting)
   falcosidekick:
     enabled: true
     replicaCount: 1
+    serviceMonitor:
+      enabled: true
+    grafana:
+      dashboards:
+        enabled: true
     config:
       # Wazuh manager syslog listener (port 514, configured in wazuh extraConf)
       syslog:
