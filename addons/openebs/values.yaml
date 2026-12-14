@@ -1,4 +1,10 @@
 openebs:
+  # The bundled Loki/Alloy only collect OpenEBS's own pods; cluster-wide
+  # logging lives in addons/logging instead.
+  loki:
+    enabled: false
+  alloy:
+    enabled: false
   mayastor:
     io_engine:
       resources:

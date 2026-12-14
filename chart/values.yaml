@@ -129,6 +129,11 @@ holmesgpt:
   enable: true
   createNamespace: true
 
+# Logging - cluster-wide Loki + Alloy, queried from Grafana
+logging:
+  enable: true
+  createNamespace: true
+
 # Reloader - restarts workloads when referenced Secrets/ConfigMaps change
 # (wazuh pods load cert-manager certs only at startup)
 reloader:

@@ -53,6 +53,10 @@ falco:
         port: "514"
         protocol: "tcp"
         minimumpriority: "notice"
+      # Loki (addons/logging) so every event is searchable in Grafana Explore
+      loki:
+        hostport: "http://loki.logging.svc:3100"
+        minimumpriority: "notice"
       # Alertmanager (kube-prometheus-stack) for alerting, alongside Prometheus alerts
       alertmanager:
         hostport: "http://kube-prometheus-stack-alertmanager.kube-prometheus-stack.svc:9093"
