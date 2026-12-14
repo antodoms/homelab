@@ -83,6 +83,12 @@ kube-prometheus-stack:
     serviceAccount:
       create: true
     createNamespace: true
+    additionalDataSources:
+      - name: Loki
+        type: loki
+        uid: loki
+        access: proxy
+        url: http://loki.logging.svc:3100
     ingress:
       enabled: false
       # Migrated to Gateway API - see templates/grafana-httproute.yaml
