@@ -32,6 +32,11 @@ kube-prometheus-stack:
     enabled: false
   kubeScheduler:
     enabled: false
+  # Talos binds kube-proxy metrics to 127.0.0.1:10249, so every target is
+  # unreachable (permanent TargetDown). Re-enable after setting
+  # cluster.proxy.extraArgs.metrics-bind-address in the Talos machine config.
+  kubeProxy:
+    enabled: false
 
   prometheus:
     prometheusSpec:
@@ -62,6 +67,13 @@ kube-prometheus-stack:
             receiver: "null"
           - matchers:
               - alertname = "Watchdog"
+            receiver: "null"
+          # Mayastor's io-engine busy-polls its pinned cores, so it always
+          # runs at its CPU limit; throttling there is expected, not actionable.
+          - matchers:
+              - alertname = "CPUThrottlingHigh"
+              - namespace = "openebs"
+              - container = "io-engine"
             receiver: "null"
       receivers:
         - name: "null"
