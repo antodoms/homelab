@@ -89,6 +89,27 @@ kube-prometheus-stack:
         uid: loki
         access: proxy
         url: http://loki.logging.svc:3100
+      # Wazuh's OpenSearch indexer (Falco events promoted by Wazuh rules).
+      # The password comes from SOPS via envRenderSecret
+      # (kube-prometheus-stack.grafana.envRenderSecret.WAZUH_INDEXER_GRAFANA_PASSWORD).
+      # tlsSkipVerify: the indexer cert is signed by wazuh's own in-cluster CA.
+      - name: Wazuh
+        type: grafana-opensearch-datasource
+        uid: wazuh
+        access: proxy
+        url: https://wazuh-indexer.wazuh.svc:9200
+        basicAuth: true
+        basicAuthUser: grafana
+        jsonData:
+          database: "wazuh-alerts-*"
+          timeField: "timestamp"
+          flavor: opensearch
+          version: "2.19.0"
+          tlsSkipVerify: true
+        secureJsonData:
+          basicAuthPassword: $WAZUH_INDEXER_GRAFANA_PASSWORD
+    plugins:
+      - grafana-opensearch-datasource
     ingress:
       enabled: false
       # Migrated to Gateway API - see templates/grafana-httproute.yaml

@@ -152,6 +152,18 @@ wazuh:
     storageSize: 5Gi
     storageClass: mayastor-sc
     networkPolicy:
+      # Grafana's OpenSearch datasource queries wazuh-alerts-* directly
+      extraIngresses:
+        - from:
+            - namespaceSelector:
+                matchLabels:
+                  kubernetes.io/metadata.name: kube-prometheus-stack
+              podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: grafana
+          ports:
+            - port: 9200
+              protocol: TCP
       # OIDC: the indexer's openid_auth_domain fetches Zoho's JWKS over 443
       extraEgresses:
         - to:
@@ -161,6 +173,36 @@ wazuh:
             - port: 443
               protocol: TCP
     config:
+      # Copy of the chart's built-in internal_users template (wazuh-helm
+      # 1.0.22, wazuh.indexer.internalUsers helper) minus its demo users
+      # (kibanaro/logstash/readall ship with publicly known passwords and
+      # basicAuth login is enabled), plus a read-only "grafana" user whose
+      # bcrypt hash comes from SOPS (wazuh.indexer.grafanaReader.passwordHash).
+      # It gets read access through the readall users: ["*"] mapping below.
+      internalUsers: |-
+        ---
+        _meta:
+          type: "internalusers"
+          config_version: 2
+
+        admin:
+          hash: "{{ include "wazuh.indexer.passwordHash" . }}"
+          reserved: true
+          backend_roles:
+          - "admin"
+          description: "Admin user"
+
+        {{ include "wazuh.dashboard.username" . }}:
+          hash: "{{ include "wazuh.dashboard.passwordHash" . }}"
+          reserved: true
+          description: "{{ include "wazuh.dashboard.username" . }} user"
+        {{- with .Values.indexer.grafanaReader }}
+
+        grafana:
+          hash: "{{ .passwordHash }}"
+          reserved: false
+          description: "Grafana OpenSearch datasource (read-only)"
+        {{- end }}
       # Copy of the chart's built-in roles_mapping template (wazuh-helm 1.0.22,
       # wazuh.indexer.rolesMapping helper) — tpl directives preserved so the
       # SOPS-provided sso.oidc.roleMappings.allAccess.backendRoles knob still
