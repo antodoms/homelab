@@ -50,7 +50,8 @@ kube-prometheus-stack:
   alertmanager:
     config:
       route:
-        receiver: keep
+        # No notification channel yet; alerts are visible in the Alertmanager UI
+        receiver: "null"
         group_by: [alertname, namespace, severity]
         group_wait: 30s
         group_interval: 5m
@@ -64,10 +65,6 @@ kube-prometheus-stack:
             receiver: "null"
       receivers:
         - name: "null"
-        - name: keep
-          webhook_configs:
-            - url: "http://keep-backend.keep:8080/alerts/event/prometheus"
-              send_resolved: true
       inhibit_rules:
         - source_matchers: [severity = "critical"]
           target_matchers: [severity = "warning"]

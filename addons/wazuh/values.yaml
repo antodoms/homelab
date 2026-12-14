@@ -19,7 +19,7 @@ wazuh:
       # Talos is immutable (read-only rootfs, no package manager), so host
       # inventory, FIM, rootcheck/SCA and vulnerability detection only ever
       # saw this container, and the VD feed (~19G) filled the PVC. Wazuh's
-      # job here is Falco ingestion (syslog :514) and forwarding to Keep.
+      # job here is Falco ingestion (syslog :514).
       # The chart already wraps extraConf in <ossec_config>; adding our own
       # wrapper nests it, and Wazuh rejects the nested block.
       extraConf: |
@@ -35,13 +35,6 @@ wazuh:
             <protocol>tcp</protocol>
             <allowed-ips>10.244.0.0/16</allowed-ips>
           </remote>
-          <!-- Forward level>=10 alerts to Keep via custom integration script -->
-          <integration>
-            <name>custom-keep</name>
-            <hook_url>http://keep-backend.keep.svc.cluster.local:8080/alerts/event/wazuh</hook_url>
-            <level>10</level>
-            <alert_format>json</alert_format>
-          </integration>
       networkPolicy:
         extraIngresses:
           # Falcosidekick -> syslog listener
@@ -52,25 +45,6 @@ wazuh:
               - namespaceSelector:
                   matchLabels:
                     kubernetes.io/metadata.name: falco
-        extraEgresses:
-          # integratord -> Keep
-          - ports:
-              - port: 8080
-                protocol: TCP
-            to:
-              - namespaceSelector:
-                  matchLabels:
-                    kubernetes.io/metadata.name: keep
-      # Mount the custom Keep integration script (ConfigMap) into the integrations dir
-      additionalVolumes:
-        - name: keep-integration
-          configMap:
-            name: wazuh-integration-keep
-            defaultMode: 0755
-      additionalVolumeMounts:
-        - name: keep-integration
-          mountPath: /var/ossec/integrations/custom-keep
-          subPath: custom-keep
 
     # A single manager is plenty for one homelab cluster
     worker:

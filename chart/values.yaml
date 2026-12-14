@@ -118,11 +118,6 @@ wazuh:
   enable: true
   createNamespace: true
 
-# Keep - open-source alert management and AIOps platform
-keep:
-  enable: true
-  createNamespace: true
-
 # Claude agent - Claude Code Remote Control server with read-only cluster access
 claudeAgent:
   enable: true
