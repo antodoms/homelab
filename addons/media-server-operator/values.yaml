@@ -375,7 +375,10 @@ prowlarr:
 
 plex:
   enabled: true
-  claim: "CHANGEME"
+  # Plex claim tokens (https://plex.tv/claim) expire after 4 minutes, so this
+  # stays empty in git. Claim the server once through the web UI instead
+  # (see docs/plex.md).
+  claim: ""
   replicaCount: 1
   container:
     image: docker.io/linuxserver/plex
@@ -385,9 +388,15 @@ plex:
     type: ClusterIP
     port: 32400
     nodePort:
-    # Defines an additional LB service, requires cloud provider service or MetalLB
-    extraLBService: false
-    extraLBAnnotations: {}
+    # Plex apps talk to the server directly on 32400, so it needs its own
+    # LoadBalancer IP (MetalLB pool 10.30.0.101-120) next to the HTTPRoute.
+    extraLBService: true
+    extraLBAnnotations:
+      metallb.universe.tf/address-pool: default
+      metallb.universe.tf/loadBalancerIPs: "10.30.0.120"
+    # Local keeps the client's real IP, so Plex can tell LAN clients from
+    # remote ones (LAN clients are not bandwidth-limited).
+    externalTrafficPolicy: Local
   ingress:
     enabled: false
     annotations:
@@ -416,13 +425,35 @@ plex:
         name: plex
         port: 32400
         weight: 1
+  # No GPU is available to the cluster yet, so transcoding is CPU-only. The old
+  # 200m limit made Plex unusable for anything but direct play.
   resources:
     limits:
-      cpu: "200m"
       memory: "4Gi"
     requests:
-      cpu: "100m"
-      memory: "2Gi"
+      cpu: "1"
+      memory: "1Gi"
+  # Plex's SQLite database must not live on NFS (locking corrupts it), so its
+  # config gets a block-storage PVC. Media stays on the NAS NFS share.
+  volume:
+    name: pvc-plex-config
+    storageClassName: mayastor-sc
+    annotations: {}
+    labels: {}
+    accessModes: ReadWriteOnce
+    storage: 30Gi
+    selector: {}
+  # Scratch space for transcodes, mounted at /transcode. Set
+  # Settings > Transcoder > "Transcoder temporary directory" to /transcode.
+  transcode:
+    sizeLimit: 20Gi
+  # Extra NAS folders to mount read-only into Plex, e.g. the media folders the
+  # old NAS Plex used, so existing libraries keep working:
+  #   - name: nas-movies
+  #     server: 10.27.27.3
+  #     path: /volume1/Media/Movies
+  #     mountPath: /nas/movies
+  extraNfsMounts: []
 
 jellyfin:
   enabled: false

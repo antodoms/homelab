@@ -8,7 +8,9 @@ metadata:
 data:
   PGID: "{{ .Values.general.pgid }}"
   PUID: "{{ .Values.general.puid }}"
-  PLEX_CLAIM: {{ .Values.plex.claim }}
+  {{- with .Values.plex.claim }}
+  PLEX_CLAIM: {{ . | quote }}
+  {{- end }}
 ---
 ### DEPLOYMENT
 apiVersion: apps/v1
@@ -44,6 +46,18 @@ spec:
           persistentVolumeClaim:
             claimName: {{ .Values.plex.volume.name }}
         {{- end }}
+        {{- with .Values.plex.transcode }}
+        - name: plex-transcode
+          emptyDir:
+            sizeLimit: {{ .sizeLimit }}
+        {{- end }}
+        {{- range .Values.plex.extraNfsMounts }}
+        - name: {{ .name }}
+          nfs:
+            server: {{ .server }}
+            path: {{ .path | quote }}
+            readOnly: true
+        {{- end }}
       containers:
         - name: {{ .Chart.Name }}
           envFrom:
@@ -77,6 +91,15 @@ spec:
             - name: mediaserver-volume
               mountPath: /tv
               subPath: "{{ .Values.general.storage.subPaths.tv }}"
+          {{- if .Values.plex.transcode }}
+            - name: plex-transcode
+              mountPath: /transcode
+          {{- end }}
+          {{- range .Values.plex.extraNfsMounts }}
+            - name: {{ .name }}
+              mountPath: {{ .mountPath }}
+              readOnly: true
+          {{- end }}
           {{- with .Values.plex.resources }}
           resources:
             {{- toYaml . | nindent 12 }}
@@ -142,6 +165,9 @@ metadata:
     {{- include "k8s-mediaserver.labels" . | nindent 4 }}
 spec:
   type: LoadBalancer
+  {{- with .Values.plex.service.externalTrafficPolicy }}
+  externalTrafficPolicy: {{ . }}
+  {{- end }}
   ports:
     - port: {{ .Values.plex.service.port }}
       targetPort: {{ .Values.plex.container.port }}
