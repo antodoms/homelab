@@ -529,3 +529,138 @@ mediafusion:
     accessModes: ReadWriteOnce
     storage: 5Gi
     selector: {}
+
+# API keys for the *arr apps, pinned so a rebuilt config volume keeps them.
+# Set the real values in config/secrets/homelab.enc.yaml (SOPS), never here:
+#   arrApiKeys:
+#     sonarr: <Sonarr > Settings > General > API Key>
+#     radarr: <Radarr > Settings > General > API Key>
+#     sabnzbd: <SABnzbd > Config > General > API Key>
+# Empty values leave each app's own key alone. See docs/media-server-config.md.
+arrApiKeys:
+  sonarr: ""
+  radarr: ""
+  sabnzbd: ""
+
+# Configarr applies the *arr settings below from Git on a schedule.
+# Starts only once all three arrApiKeys are set. Keep dryRun on until its log
+# shows the diff you expect (see docs/media-server-config.md).
+configarr:
+  enabled: true
+  dryRun: true
+  schedule: "17 * * * *"
+  logLevel: info
+  image:
+    repository: ghcr.io/raydak-labs/configarr
+    tag: 1.44.3
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
+  # Configarr's own config.yml, kept as a string so !env tags pass through.
+  # Docs: https://configarr.de/docs/configuration/config-file
+  # Quality profiles are not managed yet: add them here (or TRaSH templates
+  # under include:) once the profiles you use are written down.
+  config: |
+    sonarr:
+      series:
+        base_url: http://sonarr:8989/sonarr
+        api_key: !env SONARR_API_KEY
+        root_folders:
+          - /tv
+        download_clients:
+          data:
+            - name: SABnzbd
+              type: sabnzbd
+              enable: true
+              priority: 1
+              fields:
+                host: sabnzbd
+                port: 8080
+                use_ssl: false
+                url_base: /sabnzbd
+                api_key: !env SABNZBD_API_KEY
+                tv_category: tv
+            - name: Transmission
+              type: transmission
+              enable: true
+              priority: 1
+              fields:
+                host: transmission
+                port: 9091
+                use_ssl: false
+                url_base: /transmission/
+                tv_category: tv-sonarr
+          update_password_on_test_fail: true
+          delete_unmanaged:
+            enabled: false
+          config:
+            enable_completed_download_handling: true
+        # Daily backups to the NAS (mounted at /backups by the chart).
+        host_config:
+          backup_folder: /backups
+          backup_interval: 1
+          backup_retention: 28
+
+    radarr:
+      movies:
+        base_url: http://radarr:7878/radarr
+        api_key: !env RADARR_API_KEY
+        root_folders:
+          - /movies
+        download_clients:
+          data:
+            - name: SABnzbd
+              type: sabnzbd
+              enable: true
+              priority: 1
+              fields:
+                host: sabnzbd
+                port: 8080
+                use_ssl: false
+                url_base: /sabnzbd
+                api_key: !env SABNZBD_API_KEY
+                movie_category: movies
+            - name: Transmission
+              type: transmission
+              enable: true
+              priority: 1
+              fields:
+                host: transmission
+                port: 9091
+                use_ssl: false
+                url_base: /transmission/
+                movie_category: radarr
+          update_password_on_test_fail: true
+          delete_unmanaged:
+            enabled: false
+          config:
+            enable_completed_download_handling: true
+
+    prowlarr:
+      main:
+        base_url: http://prowlarr:9696/prowlarr
+        api_key: !env PROWLARR_API_KEY
+        # Prowlarr pushes its indexers to these apps, so Sonarr and Radarr
+        # get their indexers back without configuring them one by one.
+        applications:
+          data:
+            - name: Sonarr
+              type: Sonarr
+              sync_level: fullSync
+              fields:
+                prowlarrUrl: http://prowlarr:9696/prowlarr
+                baseUrl: http://sonarr:8989/sonarr
+                apiKey: !env SONARR_API_KEY
+            - name: Radarr
+              type: Radarr
+              sync_level: fullSync
+              fields:
+                prowlarrUrl: http://prowlarr:9696/prowlarr
+                baseUrl: http://radarr:7878/radarr
+                apiKey: !env RADARR_API_KEY
+          delete_unmanaged:
+            enabled: false
+          sync_indexers: true

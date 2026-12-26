@@ -13,6 +13,10 @@ spec:
     path: addons/media-server-operator
     targetRevision: {{ .Values.targetRevision }}
     helm:
+      valueFiles:
+        # SOPS-encrypted *arr API keys (arrApiKeys), decrypted at render time
+        # by helm-secrets on the repo-server; same pattern as wazuh.yaml.
+        - secrets://../../config/secrets/homelab.enc.yaml
       values: |
         {{- toYaml .Values.mediaServerOperator | nindent 8 }}
       parameters:

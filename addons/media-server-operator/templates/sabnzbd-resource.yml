@@ -11,6 +11,12 @@ data:
       cp -n /init-sabnzbd/sabnzbd.ini /sabnzbd-config/sabnzbd.ini
       echo "### No configuration found, intialized with default settings ###"
     fi
+    # Pin the API key from Git (SOPS) so Sonarr/Radarr keep working after
+    # SABnzbd's config is rebuilt. Left alone until the SOPS value is set.
+    if [ -n "$SABNZBD_API_KEY" ] && [ -f /sabnzbd-config/sabnzbd.ini ]; then
+      sed -i "s/^api_key = .*/api_key = ${SABNZBD_API_KEY}/" /sabnzbd-config/sabnzbd.ini
+      echo "### API key set from arr-api-keys ###"
+    fi
   sabnzbd.ini: |
     __version__ = 19
     __encoding__ = utf-8
@@ -366,6 +372,13 @@ spec:
               mountPath: "/sabnzbd-config"
               subPath: "{{ .Values.general.storage.subPaths.config }}/sabnzbd"
           {{- end }}
+          env:
+            - name: SABNZBD_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: arr-api-keys
+                  key: SABNZBD_API_KEY
+                  optional: true
           securityContext:
             runAsUser: {{ .Values.general.puid }}
             runAsGroup: {{ .Values.general.pgid }}
