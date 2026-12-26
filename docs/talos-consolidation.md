@@ -31,23 +31,45 @@ is retired.
 
 ## Promoting one server (example: worker-06 replaces master-02)
 
-1. Snapshot worker-06's OS disk (`scsi0`) in Proxmox.
-2. `kubectl drain talos-worker-06 --ignore-daemonsets --delete-emptydir-data`,
+Node-local data that the reset wipes (everything under `/var` is on EPHEMERAL):
+Mayastor's own etcd (`openebs-etcd-*`, localpv hostpath) and MinIO
+(`openebs-minio-*`, only used by the disabled OpenEBS Loki). Check
+`kubectl -n openebs get pods -o wide | grep -E 'etcd|minio'` and handle any
+member on the node as below. The Mayastor pool disk (`scsi1` = `/dev/sdb`) is
+separate and is detached during the reset.
+
+1. Snapshot worker-06's OS disk (`scsi0`) in Proxmox; `talosctl etcd snapshot`.
+2. If `openebs-etcd-N` runs on the node: back it up and remove it from the
+   Mayastor etcd cluster *before* the wipe, so a fresh member can join later
+   without an ID clash:
+   `kubectl -n openebs exec openebs-etcd-0 -- etcdctl snapshot save /tmp/s.db`,
+   `kubectl -n openebs cp openebs-etcd-0:/tmp/s.db ./mayastor-etcd.db`,
+   `kubectl -n openebs exec openebs-etcd-0 -- etcdctl member list -w table`,
+   `kubectl -n openebs exec openebs-etcd-0 -- etcdctl member remove <id of openebs-etcd-N>`.
+   (Use a pod that is not on the node.) The cluster runs on 2 members until the
+   node is back.
+3. `kubectl drain talos-worker-06 --ignore-daemonsets --delete-emptydir-data`.
+   `openebs-etcd-N` goes Pending (its PV is pinned to the node); that's expected.
    `talosctl -n 10.30.0.26 shutdown`, detach `scsi1` in Proxmox (kept as
    `unused0`), boot.
-3. `talosctl -n 10.30.0.26 reset --system-labels-to-wipe STATE --system-labels-to-wipe EPHEMERAL --reboot`
+4. `talosctl -n 10.30.0.26 reset --system-labels-to-wipe STATE --system-labels-to-wipe EPHEMERAL --reboot`
    (node comes back in maintenance mode).
-4. Merge the PR that moves the node's entry to `master_nodes` (with `"storage": true`
+5. Merge the PR that moves the node's entry to `master_nodes` (with `"storage": true`
    and its `vm_id`) and adds the `moved` blocks, then run `terraform plan`. The
    plan must show no Proxmox VM created or destroyed; if it does, stop. Then run
    `terraform apply`: it pushes the controlplane config to the node in
    maintenance mode, and the node joins etcd. `talosctl etcd members` must show
    4 healthy members.
-5. Shut down, reattach the disk as `scsi1`, boot. Pool must be Online and all
-   volumes return to Online.
-6. `talosctl -n 10.30.0.12 reset --graceful --reboot=false`,
+6. Shut down, reattach the disk as `scsi1` (so it is `/dev/sdb` again), boot.
+   Check: node Ready with `openebs.io/engine=mayastor` and no NoSchedule taint,
+   `openebs-io-engine` pod Running on it, pool Online, all volumes Online.
+7. `openebs-etcd-N` starts on the node with an empty data dir and should join as
+   a new member (`etcdctl member list` shows 3 started). If it crash-loops,
+   `etcdctl member add openebs-etcd-N --peer-urls=http://openebs-etcd-N.openebs-etcd-headless.openebs.svc.cluster.local:2380`
+   from another member, then delete the pod.
+8. `talosctl -n 10.30.0.12 reset --graceful --reboot=false`,
    `kubectl delete node talos-master-02`, shut the VM down (delete later).
-7. Give the freed CPU/RAM to worker-06, grow `scsi0`, reboot, run the gate.
+9. Give the freed CPU/RAM to worker-06, grow `scsi0`, reboot, run the gate.
 
 Final sizes (hosts are all Xeon E5-2682 v4):
 
