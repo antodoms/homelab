@@ -63,10 +63,20 @@ separate and is detached during the reset.
 6. Shut down, reattach the disk as `scsi1` (so it is `/dev/sdb` again), boot.
    Check: node Ready with `openebs.io/engine=mayastor` and no NoSchedule taint,
    `openebs-io-engine` pod Running on it, pool Online, all volumes Online.
-7. `openebs-etcd-N` starts on the node with an empty data dir and should join as
-   a new member (`etcdctl member list` shows 3 started). If it crash-loops,
+7. Recreate the Mayastor etcd member's volume. Its PV is a `local` PV (the
+   OpenEBS hostpath provisioner sets `spec.local.path` and only creates the
+   directory when provisioning), so after the wipe the pod sits in
+   ContainerCreating on a missing path. Pin the new volume to this node by
+   temporarily cordoning the other nodes that don't hold a member (the old
+   masters and any worker being retired; the hard anti-affinity already keeps it
+   off the two nodes that do), then:
+   `kubectl -n openebs delete pvc data-openebs-etcd-N --wait=false`,
+   `kubectl -n openebs delete pod openebs-etcd-N`.
+   Wait for the new PVC to bind on this node and the pod to run, then uncordon.
+   The empty member should add itself to the cluster (`etcdctl member list`
+   shows 3 started). If it crash-loops instead, run
    `etcdctl member add openebs-etcd-N --peer-urls=http://openebs-etcd-N.openebs-etcd-headless.openebs.svc.cluster.local:2380`
-   from another member, then delete the pod.
+   from another member, then delete the pod once more.
 8. `talosctl -n 10.30.0.12 reset --graceful --reboot=false`,
    `kubectl delete node talos-master-02`, shut the VM down (delete later).
 9. Give the freed CPU/RAM to worker-06, grow `scsi0`, reboot, run the gate.
