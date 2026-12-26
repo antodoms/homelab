@@ -1,0 +1,28 @@
+{{- /*
+API keys for the *arr apps, kept in Git under arrApiKeys in
+config/secrets/homelab.enc.yaml (SOPS). Each app pins its key from this
+Secret, so a rebuilt config volume comes back with the same key and
+nothing that talks to it needs reconfiguring. Prowlarr's key is not here:
+Terraform already generates it (prowlarr-secrets).
+*/ -}}
+{{- with .Values.arrApiKeys }}
+{{- if or .sonarr .radarr .sabnzbd }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: arr-api-keys
+  labels:
+    {{- include "k8s-mediaserver.labels" $ | nindent 4 }}
+type: Opaque
+stringData:
+  {{- with .sonarr }}
+  SONARR_API_KEY: {{ . | quote }}
+  {{- end }}
+  {{- with .radarr }}
+  RADARR_API_KEY: {{ . | quote }}
+  {{- end }}
+  {{- with .sabnzbd }}
+  SABNZBD_API_KEY: {{ . | quote }}
+  {{- end }}
+{{- end }}
+{{- end }}

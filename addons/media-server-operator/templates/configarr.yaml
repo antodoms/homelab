@@ -1,0 +1,89 @@
+{{- $keys := .Values.arrApiKeys | default dict }}
+{{- if and .Values.configarr.enabled $keys.sonarr $keys.radarr $keys.sabnzbd }}
+{{- /*
+Configarr (https://configarr.de, AGPL-3.0) applies the *arr settings kept
+in Git (configarr.config in values.yaml) through each app's API: root
+folders, download clients, Prowlarr app links and backup policy. It runs
+as a CronJob, so a rebuilt Sonarr or Radarr is reconfigured within the
+hour. With configarr.dryRun it only logs what it would change.
+It stays off until all three arrApiKeys are set in SOPS.
+*/ -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: configarr
+  labels:
+    {{- include "k8s-mediaserver.labels" . | nindent 4 }}
+data:
+  config.yml: |
+    {{- .Values.configarr.config | nindent 4 }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: configarr
+  labels:
+    {{- include "k8s-mediaserver.labels" . | nindent 4 }}
+spec:
+  schedule: {{ .Values.configarr.schedule | quote }}
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 600
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 1800
+      template:
+        metadata:
+          annotations:
+            checksum/config: {{ .Values.configarr.config | sha256sum }}
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: configarr
+              image: "{{ .Values.configarr.image.repository }}:{{ .Values.configarr.image.tag }}"
+              imagePullPolicy: IfNotPresent
+              env:
+                - name: DRY_RUN
+                  value: {{ .Values.configarr.dryRun | quote }}
+                - name: LOG_LEVEL
+                  value: {{ .Values.configarr.logLevel | quote }}
+                - name: SONARR_API_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: arr-api-keys
+                      key: SONARR_API_KEY
+                - name: RADARR_API_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: arr-api-keys
+                      key: RADARR_API_KEY
+                - name: SABNZBD_API_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: arr-api-keys
+                      key: SABNZBD_API_KEY
+                - name: PROWLARR_API_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: prowlarr-secrets
+                      key: PROWLARR_API_KEY
+              volumeMounts:
+                - name: config
+                  mountPath: /app/config/config.yml
+                  subPath: config.yml
+                - name: repos
+                  mountPath: /app/repos
+              {{- with .Values.configarr.resources }}
+              resources:
+                {{- toYaml . | nindent 16 }}
+              {{- end }}
+          volumes:
+            - name: config
+              configMap:
+                name: configarr
+            # TRaSH-Guides / Recyclarr template cache: re-cloned each run.
+            - name: repos
+              emptyDir: {}
+{{- end }}

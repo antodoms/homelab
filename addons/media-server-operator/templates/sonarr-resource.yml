@@ -71,6 +71,17 @@ spec:
           envFrom:
             - configMapRef:
                 name: sonarr-config
+          env:
+            # Pin the API key from Git (SOPS) so Prowlarr, Configarr and
+            # anything else that talks to Sonarr survives a rebuild of its
+            # config volume. optional: Sonarr keeps its own key until the
+            # SOPS value is set.
+            - name: SONARR__AUTH__APIKEY
+              valueFrom:
+                secretKeyRef:
+                  name: arr-api-keys
+                  key: SONARR_API_KEY
+                  optional: true
           image: "{{ .Values.sonarr.container.image }}:{{ .Values.sonarr.container.tag | default .Values.general.image_tag }}"
           imagePullPolicy: Always
           readinessProbe:
@@ -99,6 +110,12 @@ spec:
             - name: mediaserver-volume
               mountPath: "/tv"
               subPath: "{{ .Values.general.storage.subPaths.tv }}"
+            # Sonarr's config DB lives on a cluster volume; its scheduled
+            # backups go to the NAS so the series list and history survive
+            # losing that volume. Configarr points Sonarr at this folder.
+            - name: mediaserver-volume
+              mountPath: "/backups"
+              subPath: "{{ .Values.general.storage.subPaths.config }}/backups/sonarr"
           {{- with .Values.sonarr.resources }}
           resources:
             {{- toYaml . | nindent 12 }}
