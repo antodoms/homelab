@@ -47,6 +47,7 @@ import {
 }
 
 import {
-  to = module.compute_worker["hp-z-server-b"].proxmox_vm_qemu.talos["0"]
+  # talos-worker-06, promoted to control plane (see moved.tf)
+  to = module.compute_master["hp-z-server-b"].proxmox_vm_qemu.talos["1"]
   id = "hp-z-server-b/qemu/303"
 }
