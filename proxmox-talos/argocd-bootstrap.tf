@@ -1,5 +1,8 @@
 locals {
-    workers_with_address_and_hostname = [for nodes in local.worker_nodes: {
+    # Nodes that get a Mayastor DiskPool (pool-on-<hostname>, /dev/sdb):
+    # every worker, plus control plane nodes marked "storage": true. A node
+    # moving from worker_nodes to master_nodes keeps its pool this way.
+    workers_with_address_and_hostname = [for nodes in concat(local.worker_nodes, [for m in local.master_nodes : m if try(m.storage, false)]): {
         address = nodes["address"],
         hostname = nodes["hostname"]
     }]

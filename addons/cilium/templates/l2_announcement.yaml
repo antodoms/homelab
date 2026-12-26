@@ -9,7 +9,9 @@ spec:
     - "eth0"
   nodeSelector:
     matchExpressions:
-      - key: "node-role.kubernetes.io/control-plane"
+      # Plain control plane nodes carry this label (set in Talos machine
+      # config); workers and storage-enabled control plane nodes don't.
+      - key: "node.kubernetes.io/exclude-from-external-load-balancers"
         operator: "DoesNotExist"
 ---
 {{- end }}

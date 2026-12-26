@@ -9,7 +9,9 @@ spec:
     kubernetes:
       envoyDeployment:
         pod:
-          # Keep the envoy dataplane off control-plane nodes: MetalLB L2
+          # Keep the envoy dataplane off nodes excluded from external load
+          # balancers (plain control plane nodes; Talos machine config sets the
+          # label there and removes it on storage-enabled control planes): MetalLB L2
           # announcement of the gateway LoadBalancer IP (externalTrafficPolicy:
           # Local) does not work when the only ready endpoint sits on a master
           # in this cluster — observed 2026-08-08 when a proxy reschedule onto
@@ -20,7 +22,7 @@ spec:
               requiredDuringSchedulingIgnoredDuringExecution:
                 nodeSelectorTerms:
                   - matchExpressions:
-                      - key: node-role.kubernetes.io/control-plane
+                      - key: node.kubernetes.io/exclude-from-external-load-balancers
                         operator: DoesNotExist
       envoyService:
         type: LoadBalancer
