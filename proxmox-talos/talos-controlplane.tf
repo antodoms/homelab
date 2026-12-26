@@ -8,7 +8,7 @@ data "talos_machine_configuration" "controller" {
   kubernetes_version = local.kubernetes_version
   examples           = false
   docs               = false
-  config_patches = [
+  config_patches = concat([
     yamlencode(local.common_machine_config),
     yamlencode({
       machine = {
@@ -71,5 +71,44 @@ data "talos_machine_configuration" "controller" {
         ]
       }
     })
-  ]
+  ],
+  # Control plane nodes that also carry Mayastor storage and LoadBalancer
+  # traffic (workers promoted to control plane; see docs/talos-consolidation.md).
+  try(local.master_nodes[count.index].storage, false) ? [
+    yamlencode(local.storage_node_machine_config),
+    yamlencode({
+      machine = {
+        nodeLabels = {
+          # Talos labels control plane nodes as excluded from external load
+          # balancers. Storage nodes must announce LB IPs and run Envoy.
+          "node.kubernetes.io/exclude-from-external-load-balancers" = {
+            "$patch" = "delete"
+          }
+        }
+        kubelet = {
+          extraConfig = {
+            # keep headroom for etcd, apiserver and the io-engine
+            systemReserved = {
+              cpu    = "500m"
+              memory = "1Gi"
+            }
+            kubeReserved = {
+              cpu    = "500m"
+              memory = "2Gi"
+            }
+          }
+        }
+      }
+    }),
+  ] : [
+    yamlencode({
+      machine = {
+        nodeLabels = {
+          # Set explicitly (Talos default) so Cilium L2 and Envoy, which select
+          # on this label, keep away from plain control plane nodes.
+          "node.kubernetes.io/exclude-from-external-load-balancers" = ""
+        }
+      }
+    }),
+  ])
 }

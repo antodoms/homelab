@@ -49,8 +49,6 @@ resource "kubernetes_secret_v1" "mediafusion_secrets" {
 
   data = {
     SECRET_KEY = random_password.mediafusion_secret.result
-    PREMIUMIZE_OAUTH_CLIENT_ID = data.sops_file.secrets.data["premiumize_client_id"]
-    PREMIUMIZE_OAUTH_CLIENT_SECRET = data.sops_file.secrets.data["premiumize_client_secret"]
   }
 
   type = "generic"
