@@ -37,18 +37,27 @@ is retired.
    `unused0`), boot.
 3. `talosctl -n 10.30.0.26 reset --system-labels-to-wipe STATE --system-labels-to-wipe EPHEMERAL --reboot`
    (node comes back in maintenance mode).
-4. Move worker-06's entry to `master_nodes` with `"storage": true` (PR), render
-   its controlplane config from Terraform and
-   `talosctl apply-config --insecure -n 10.30.0.26 --file <config>`.
-   `talosctl etcd members` must show 4 healthy members.
-   Moving the entry changes Proxmox module addresses and VM ids, so the PR that
-   moves it must also map the existing VM (import/`moved`) before any full
-   `terraform apply`, or Terraform will try to clone a new VM.
+4. Merge the PR that moves the node's entry to `master_nodes` (with `"storage": true`
+   and its `vm_id`) and adds the `moved` blocks, then run `terraform plan`. The
+   plan must show no Proxmox VM created or destroyed; if it does, stop. Then run
+   `terraform apply`: it pushes the controlplane config to the node in
+   maintenance mode, and the node joins etcd. `talosctl etcd members` must show
+   4 healthy members.
 5. Shut down, reattach the disk as `scsi1`, boot. Pool must be Online and all
    volumes return to Online.
 6. `talosctl -n 10.30.0.12 reset --graceful --reboot=false`,
    `kubectl delete node talos-master-02`, shut the VM down (delete later).
 7. Give the freed CPU/RAM to worker-06, grow `scsi0`, reboot, run the gate.
+
+Final sizes (hosts are all Xeon E5-2682 v4):
+
+| Server | Host | Final VM |
+|---|---|---|
+| hp-gpu | 64 threads (2 sockets), 188.7 GiB | 24 vCPU (2 sockets x 12, NUMA on), 144 GiB |
+| hp-z-server-a | 32 threads, 94.2 GiB | 16 vCPU, 72 GiB |
+| hp-z-server-b | 32 threads, 62.7 GiB | 16 vCPU, 48 GiB |
+
+Resize only after the server's old VMs are shut down; the RAM isn't free before.
 
 hp-gpu: drain and retire talos-worker-01 first (shut down, wait for every
 volume to be Online on the remaining pools, then remove it from
