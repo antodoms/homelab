@@ -28,7 +28,13 @@ spec:
         - /metadata/labels
   syncPolicy:
     syncOptions:
-      - RespectIgnoreDifferences=true
+      # No RespectIgnoreDifferences here: with the blanket /metadata/annotations
+      # ignore above it made ArgoCD keep the live (old) annotations when applying,
+      # so Gateway API CRD upgrades went out still tagged with the old
+      # gateway.networking.k8s.io/bundle-version and the chart's
+      # safe-upgrades ValidatingAdmissionPolicy rejected them (gateway-helm 1.10
+      # ships Gateway API v1.6.1 + that policy). ServerSideApply only touches
+      # fields ArgoCD owns, so other controllers' annotations are left alone.
       - CreateNamespace={{ .Values.envoyGateway.createNamespace }}
       - ServerSideApply=true
       - SkipDryRunOnMissingResource=true
