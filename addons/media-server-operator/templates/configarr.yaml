@@ -1,12 +1,11 @@
-{{- $keys := .Values.arrApiKeys | default dict }}
-{{- if and .Values.configarr.enabled $keys.sonarr $keys.radarr $keys.sabnzbd }}
+{{- if .Values.configarr.enabled }}
 {{- /*
 Configarr (https://configarr.de, AGPL-3.0) applies the *arr settings kept
 in Git (configarr.config in values.yaml) through each app's API: root
 folders, download clients, Prowlarr app links and backup policy. It runs
 as a CronJob, so a rebuilt Sonarr or Radarr is reconfigured within the
 hour. With configarr.dryRun it only logs what it would change.
-It stays off until all three arrApiKeys are set in SOPS.
+API keys come from the Terraform-generated arr-api-keys and prowlarr-secrets.
 */ -}}
 apiVersion: v1
 kind: ConfigMap
