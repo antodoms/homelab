@@ -66,7 +66,9 @@ pool disk `sdb` is not wiped, so it isn't detached); set final cores; start;
 targeted apply of the control plane config; wait for the 4th etcd member and
 Ready; uncordon; recreate the Mayastor etcd member on an empty volume.
 
-Volume waits: before a node goes down the script waits only until every
+Volume waits: before a storage node goes down the script first waits until every
+volume is fully rebuilt (Online; `VOLUME_WAIT_HOURS`, default 8, progress every
+5 minutes), then asks if that runs out. It also always waits until every
 Mayastor volume has a healthy copy on another node. After 30 minutes it asks
 whether to go on anyway (that volume's data would be lost).
 

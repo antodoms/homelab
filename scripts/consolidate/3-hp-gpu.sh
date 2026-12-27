@@ -3,6 +3,12 @@
 # (24 cores as 2 sockets x 12, NUMA), retire talos-master-00, give
 # talos-worker-00 144 GiB, then let Terraform drop pool-on-talos-worker-01
 # and check that a full plan is clean.
+#
+# Each time a storage node goes down (worker-01 for good, worker-00 for the
+# wipe and again for the memory change) the script first waits until every
+# volume is fully rebuilt (VOLUME_WAIT_HOURS, default 8), so no volume is ever
+# down to its last copy. Pools after worker-01 is gone: 3 x 199.8 GiB, and every
+# 3-replica volume needs a copy on each of the 3.
 # shellcheck source=lib.sh
 source "$(dirname "$0")/lib.sh"
 TALOS_EP=10.30.0.26
