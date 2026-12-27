@@ -117,6 +117,28 @@ keeps it in the S3 state, so `terraform apply` recreates the same Secret.
 
 ## Not covered yet
 
+- **SABnzbd download client.** It isn't in `configarr.config` yet. On
+  2026-12-27, Sonarr and Radarr both answered HTTP 400 when Configarr
+  tried to create it. That was after SABnzbd's `host_whitelist` gained the
+  Service names, which had fixed an earlier 403 "Hostname verification
+  failed". The cause of the 400 is still unknown. To add it back, put this
+  under `download_clients.data` for Sonarr (use `movie_category: movies`
+  for Radarr), then run the job by hand and check Sonarr's log for the
+  error text:
+  ```yaml
+  - name: SABnzbd
+    type: sabnzbd
+    enable: true
+    priority: 1
+    fields:
+      host: sabnzbd
+      port: 8080
+      use_ssl: false
+      url_base: /sabnzbd
+      api_key: !env SABNZBD_API_KEY
+      tv_category: tv
+  ```
+
 - Quality profiles and custom formats aren't in Git. Configarr can manage
   them (by hand or from TRaSH-Guides templates); add them to
   `configarr.config` once the ones in use are written down. Until then they
