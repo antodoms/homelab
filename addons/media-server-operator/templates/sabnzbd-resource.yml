@@ -18,6 +18,14 @@ data:
       sed -i "s/^api_key = .*/api_key = ${SABNZBD_API_KEY}/" /sabnzbd-config/sabnzbd.ini
       echo "### API key set from arr-api-keys ###"
     fi
+    # Sonarr/Radarr reach SABnzbd by its Service name; SABnzbd rejects
+    # hostnames that aren't in host_whitelist.
+    if [ -f /sabnzbd-config/sabnzbd.ini ]; then
+      cur=$(sed -n 's/^host_whitelist = *//p' /sabnzbd-config/sabnzbd.ini)
+      new=$(printf '%s\n' "$cur" sabnzbd sabnzbd.{{ .Release.Namespace }}.svc sabnzbd.{{ .Release.Namespace }}.svc.cluster.local \
+        | tr ',' '\n' | sed 's/^ *//; s/ *$//' | awk 'NF && !seen[$0]++' | paste -sd, - | sed 's/,/, /g')
+      sed -i "s/^host_whitelist = .*/host_whitelist = ${new}/" /sabnzbd-config/sabnzbd.ini
+    fi
   sabnzbd.ini: |
     __version__ = 19
     __encoding__ = utf-8

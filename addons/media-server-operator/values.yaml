@@ -81,7 +81,7 @@ sonarr:
         weight: 1
   resources:
     limits:
-      cpu: "200m"
+      cpu: "1"
       memory: "4Gi"
     requests:
       cpu: "100m"
@@ -139,7 +139,7 @@ radarr:
         weight: 1
   resources:
     limits:
-      cpu: "200m"
+      cpu: "1"
       memory: "4Gi"
     requests:
       cpu: "100m"
@@ -533,11 +533,11 @@ mediafusion:
 
 # Configarr applies the *arr settings below from Git on a schedule.
 # API keys come from the arr-api-keys Secret that Terraform generates
-# (proxmox-talos/media-server-secrets.tf). Set dryRun: true to only log
+# (proxmox-talos/media-server-secrets.tf). dryRun: true only logs
 # what it would change (see docs/media-server-config.md).
 configarr:
   enabled: true
-  dryRun: false
+  dryRun: true
   schedule: "17 * * * *"
   logLevel: info
   image:
@@ -558,6 +558,8 @@ configarr:
       series:
         base_url: http://sonarr:8989/sonarr
         api_key: !env SONARR_API_KEY
+        # Configarr deletes every Sonarr root folder not listed here, so add
+        # any new one here rather than only in the UI.
         root_folders:
           - /tv
         download_clients:
@@ -598,8 +600,13 @@ configarr:
       movies:
         base_url: http://radarr:7878/radarr
         api_key: !env RADARR_API_KEY
+        # Configarr deletes every Radarr root folder not listed here, so add
+        # any new one here rather than only in the UI. These match the
+        # live setup (2026-12-27); /downloads/complete holds one movie.
         root_folders:
-          - /movies
+          - /downloads/complete
+          - /downloads/complete/Movies
+          - /downloads/complete/New
         download_clients:
           data:
             - name: SABnzbd
