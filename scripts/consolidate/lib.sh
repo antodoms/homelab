@@ -1,0 +1,426 @@
+#!/usr/bin/env bash
+# Shared helpers for the Talos consolidation scripts (docs/talos-consolidation.md).
+# Run the phase scripts from the repo root on a machine with kubectl, talosctl,
+# terraform, jq and ssh access to a Proxmox node. They stop on any failed check
+# and ask for a typed "yes" before every wipe, etcd member change and apply.
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+TF_DIR="$REPO_ROOT/proxmox-talos"
+
+# Any Proxmox node: pvesh can address every node in the cluster from one.
+PVE_SSH="${PVE_SSH:-root@10.27.27.15}"
+# Talos API endpoint used for talosctl; must be a control plane node that stays
+# up for the whole phase. Each phase script sets it.
+TALOS_EP="${TALOS_EP:-10.30.0.26}"
+
+# All messages go to stderr so functions can return values on stdout.
+log()  { printf '\n\033[1;34m==> %s\033[0m\n' "$*" >&2; }
+ok()   { printf '    \033[32mOK\033[0m %s\n' "$*" >&2; }
+info() { printf '    %s\n' "$*" >&2; }
+die()  { printf '\n\033[1;31mSTOP: %s\033[0m\n' "$*" >&2; exit 1; }
+
+confirm() {
+  local ans
+  printf '\n\033[1;33m%s\033[0m\nType yes to continue: ' "$*" >&2
+  read -r ans <"${CONFIRM_TTY:-/dev/tty}"
+  [ "$ans" = "yes" ] || die "not confirmed"
+}
+
+need() { for c in "$@"; do command -v "$c" >/dev/null || die "missing command: $c"; done; }
+
+# --- talosctl --------------------------------------------------------------
+
+TC_FILE=""
+setup_talosconfig() {
+  umask 077
+  TC_FILE="$(mktemp)"
+  (cd "$TF_DIR" && terraform output -raw talosconfig) > "$TC_FILE"
+  chmod 600 "$TC_FILE"
+  export TALOSCONFIG="$TC_FILE"
+  trap 'rm -f "$TC_FILE"; [ -n "${PF_PID:-}" ] && kill "$PF_PID" 2>/dev/null || true' EXIT
+}
+
+tctl() { talosctl -e "$TALOS_EP" "$@"; }
+
+# Members as "name<TAB>id" from Kubernetes etcd.
+k8s_etcd_members() {
+  tctl -n "$TALOS_EP" etcd members 2>/dev/null | awk 'NR>1 {print $3"\t"$2}'
+}
+
+# Returns 0 when Kubernetes etcd has $1 members and every member answers.
+etcd_ok() { # expected count
+  local want="$1" n nodes out
+  n="$(k8s_etcd_members | wc -l | tr -d ' ')"
+  [ "$n" = "$want" ] || { ETCD_WHY="$n members, expected $want"; return 1; }
+  nodes="$(tctl -n "$TALOS_EP" etcd members 2>/dev/null \
+    | awk 'NR>1 {split($4,a,"//"); split(a[2],b,":"); print b[1]}' | paste -sd, -)"
+  out="$(tctl -n "$nodes" etcd status 2>&1)" || { ETCD_WHY="$out"; return 1; }
+  if echo "$out" | grep -iE "rpc error|deadline|refused|unavailable" >/dev/null; then
+    ETCD_WHY="$out"; return 1
+  fi
+  ETCD_STATUS="$out"
+}
+
+check_k8s_etcd() { # expected count
+  etcd_ok "$1" || die "Kubernetes etcd: $ETCD_WHY"
+  echo "$ETCD_STATUS" >&2
+  ok "Kubernetes etcd: $1 members, all answering"
+}
+
+wait_k8s_etcd() { # expected count, timeout seconds
+  local i=0
+  until etcd_ok "$1"; do
+    i=$((i+10)); [ "$i" -lt "${2:-600}" ] || die "Kubernetes etcd did not settle: $ETCD_WHY"
+    sleep 10
+  done
+  check_k8s_etcd "$1"
+}
+
+etcd_snapshot() {
+  local f
+  f="$REPO_ROOT/k8s-etcd-$(date +%Y%m%d-%H%M%S).db"
+  tctl -n "$TALOS_EP" etcd snapshot "$f" >/dev/null
+  ok "Kubernetes etcd snapshot: $f"
+}
+
+wait_talos_up() { # ip: Talos API answers with the cluster's credentials
+  local i=0
+  until talosctl -e "$1" -n "$1" version >/dev/null 2>&1; do
+    i=$((i+10)); [ "$i" -lt 900 ] || die "$1 Talos API did not come back"
+    sleep 10
+  done
+  ok "$1 Talos API up"
+}
+
+wait_talos_maintenance() { # $1 ip
+  local i=0
+  until talosctl -n "$1" -e "$1" --insecure get disks >/dev/null 2>&1; do
+    i=$((i+10)); [ "$i" -lt 900 ] || die "$1 did not come up in maintenance mode"
+    sleep 10
+  done
+  ok "$1 is in maintenance mode"
+}
+
+# --- Kubernetes ------------------------------------------------------------
+
+check_nodes_ready() {
+  local bad
+  bad="$(kubectl get nodes --no-headers | awk '$2 !~ /^Ready/ {print $1}')"
+  [ -z "$bad" ] || die "nodes not Ready: $bad"
+  ok "all nodes Ready"
+}
+
+wait_node_ready() { # $1 node
+  local i=0
+  until kubectl get node "$1" --no-headers 2>/dev/null | awk '{print $2}' | grep '^Ready' >/dev/null; do
+    i=$((i+10)); [ "$i" -lt 900 ] || die "$1 did not become Ready"
+    sleep 10
+  done
+  ok "$1 Ready"
+}
+
+# --- Proxmox (via ssh + pvesh) --------------------------------------------
+
+pve() { ssh -o BatchMode=yes -o ConnectTimeout=10 "$PVE_SSH" pvesh "$@"; }
+
+check_pve() {
+  pve get /version --output-format json >/dev/null 2>&1 \
+    || die "ssh $PVE_SSH needs a key (no password prompt allowed here). Run: ssh-copy-id $PVE_SSH, then: ssh -o BatchMode=yes $PVE_SSH pvesh get /version"
+  ok "Proxmox reachable via $PVE_SSH"
+}
+
+# pvesh can print warnings such as "user config - ignore invalid privilege
+# 'VM.Monitor'"; keep only the JSON line.
+vm_status() {
+  pve get "/nodes/$1/qemu/$2/status/current" --output-format json 2>/dev/null \
+    | grep '^{' | jq -r .status
+}
+
+wait_vm_stopped() { # host vmid
+  local i=0
+  until [ "$(vm_status "$1" "$2")" = "stopped" ]; do
+    i=$((i+5)); [ "$i" -lt 300 ] || die "VM $2 on $1 did not stop"
+    sleep 5
+  done
+  ok "VM $2 stopped"
+}
+
+vm_set() { local h="$1" id="$2"; shift 2; pve set "/nodes/$h/qemu/$id/config" "$@" >/dev/null; }
+vm_start() { pve create "/nodes/$1/qemu/$2/status/start" >/dev/null; ok "VM $2 started"; }
+
+# Shut a running Talos node down cleanly and wait for Proxmox to see it off.
+talos_poweroff() { # ip host vmid
+  tctl -n "$1" shutdown --wait=false >/dev/null 2>&1 || true
+  wait_vm_stopped "$2" "$3"
+}
+
+# --- Mayastor --------------------------------------------------------------
+
+PF_PID=""
+MS_API="http://127.0.0.1:18081/v0"
+mayastor_api() {
+  if [ -z "$PF_PID" ] || ! kill -0 "$PF_PID" 2>/dev/null; then
+    kubectl -n openebs port-forward svc/openebs-api-rest 18081:8081 >/dev/null 2>&1 &
+    PF_PID=$!
+    sleep 3
+  fi
+}
+
+volumes_json() { mayastor_api; curl -sf "$MS_API/volumes?max_entries=500"; }
+
+# Every volume must keep at least one healthy, Online replica on a node other
+# than $1, so taking $1 down loses no volume's last good copy. Waits for
+# rebuilds up to 30 minutes.
+wait_volumes_safe_without() { # node
+  local node="$1" i=0 unsafe
+  while :; do
+    unsafe="$(volumes_json | jq -r --arg n "$node" '
+      .entries[] | select(
+        ([.state.replica_topology // {} | to_entries[] | .value
+          | select(.node != $n and .state == "Online" and ((.["child-status"] // "Online") == "Online"))] | length) < 1
+      ) | .spec.uuid')"
+    [ -z "$unsafe" ] && { ok "every volume has a healthy copy off $node"; return; }
+    i=$((i+30))
+    if [ "$i" -ge 1800 ]; then
+      info "these volumes have no healthy copy off $node:"; info "$unsafe"
+      confirm "Go on anyway? Their data is lost (you said Mayastor data is disposable)."
+      return
+    fi
+    info "waiting for rebuilds: $(echo "$unsafe" | wc -l | tr -d ' ') volume(s) only healthy on $node"
+    sleep 30
+  done
+}
+
+wait_volumes_online() { # optional timeout
+  local t="${1:-1800}" i=0 bad
+  while :; do
+    bad="$(volumes_json | jq -r '.entries[] | select(.state.status != "Online") | "\(.spec.uuid) \(.state.status)"')"
+    [ -z "$bad" ] && { ok "all volumes Online"; return; }
+    i=$((i+30)); [ "$i" -lt "$t" ] || { info "$bad"; return 1; }
+    info "$(echo "$bad" | wc -l | tr -d ' ') volume(s) not Online yet"
+    sleep 30
+  done
+}
+
+wait_pool_online() { # node
+  local i=0
+  until kubectl -n openebs get diskpool "pool-on-$1" -o jsonpath='{.status.cr_state}{" "}{.status.pool_status}' 2>/dev/null | grep 'Online' >/dev/null; do
+    i=$((i+10)); [ "$i" -lt 600 ] || die "pool-on-$1 not Online"
+    sleep 10
+  done
+  ok "pool-on-$1 Online"
+}
+
+# --- Mayastor's own etcd (openebs-etcd-N on node-local storage) ------------
+
+openebs_etcd_pod_on() { # node -> pod name or empty
+  kubectl -n openebs get pods -l app.kubernetes.io/name=etcd -o json \
+    | jq -r --arg n "$1" '.items[] | select(.spec.nodeName == $n) | .metadata.name' | head -1
+}
+
+ms_etcdctl() { # runs etcdctl in a member that is not on node $1
+  local avoid="$1"; shift
+  local pod
+  pod="$(kubectl -n openebs get pods -l app.kubernetes.io/name=etcd -o json \
+    | jq -r --arg n "$avoid" '[.items[] | select(.spec.nodeName != $n and .status.containerStatuses[0].ready == true)][0].metadata.name')"
+  [ -n "$pod" ] && [ "$pod" != "null" ] || die "no Ready Mayastor etcd member${avoid:+ off $avoid}"
+  kubectl -n openebs exec "$pod" -c etcd -- etcdctl "$@"
+}
+
+# "id, status, name, peer, client, learner" table; ids stay hex (jq would round them).
+ms_etcd_started() { ms_etcdctl "$1" member list | awk -F', ' '$2 == "started" && $3 != ""' | wc -l | tr -d ' '; }
+
+# Why the order below matters (Bitnami etcd setup script): a pod that starts
+# on an EMPTY data dir joins the running cluster only if
+# `etcdctl endpoint status --cluster` succeeds. Any registered member that
+# isn't running (for example its own earlier registration) makes that fail,
+# and the script then bootstraps a one-node cluster whose member ID its peers
+# reject ("mismatch member"). So: the member is removed only while its pod
+# cannot run, and the pod starts on an empty volume only once no member for
+# it is registered and the cluster check passes.
+
+ms_member_id_for() { # pod -> hex member id(s) registered with its peer URL
+  ms_etcdctl "" member list | awk -F', ' -v p="$1." 'index($4, p) {print $1}'
+}
+
+ms_cluster_ok() { ms_etcdctl "" endpoint status --cluster >/dev/null 2>&1; }
+
+ms_etcd_snapshot() {
+  local f pod
+  f="$REPO_ROOT/mayastor-etcd-$(date +%Y%m%d-%H%M%S).db"
+  pod="$(kubectl -n openebs get pods -l app.kubernetes.io/name=etcd -o json \
+    | jq -r '[.items[] | select(.status.containerStatuses[0].ready == true)][0].metadata.name')"
+  kubectl -n openebs exec "$pod" -c etcd -- sh -c 'etcdctl snapshot save /tmp/ms.db >/dev/null && cat /tmp/ms.db' > "$f"
+  [ -s "$f" ] || die "Mayastor etcd snapshot is empty"
+  ok "Mayastor etcd snapshot: $f"
+}
+
+# Call after $1 is drained: its etcd pod is then Pending (its volume is pinned
+# to the cordoned node), so removing the member can't trigger a re-register.
+openebs_etcd_remove_member_on() { # node pod
+  local node="$1" pod="$2" id
+  [ -n "$pod" ] || { ok "no Mayastor etcd member on $node"; return 0; }
+  if kubectl -n openebs get pod "$pod" -o jsonpath='{.spec.nodeName}{" "}{.status.phase}' 2>/dev/null \
+      | grep "^$node Running" >/dev/null; then
+    die "$pod still runs on $node; drain $node first"
+  fi
+  id="$(ms_member_id_for "$pod")"
+  [ -n "$id" ] || { ok "$pod is not a member"; return 0; }
+  ms_etcd_snapshot
+  confirm "Remove Mayastor etcd member $pod (id ${id//$'\n'/ }) on $node? Its data is wiped with the node."
+  for i in $id; do ms_etcdctl "" member remove "$i" >/dev/null; done
+  ok "removed Mayastor etcd member $pod"
+}
+
+# Give $pod an empty volume on $node and let it join as a new member.
+openebs_etcd_recreate_on() { # node pod
+  local node="$1" pod="$2" i=0 id
+  [ -n "$pod" ] || return 0
+  log "Recreate Mayastor etcd member $pod on $node"
+  kubectl cordon -l kubernetes.io/os=linux >/dev/null
+  kubectl -n openebs delete pvc "data-$pod" --wait=false >/dev/null 2>&1 || true
+  kubectl -n openebs delete pod "$pod" >/dev/null 2>&1 || true
+  while kubectl -n openebs get pvc "data-$pod" -o jsonpath='{.metadata.deletionTimestamp}' 2>/dev/null | grep . >/dev/null; do
+    sleep 5
+  done
+  id="$(ms_member_id_for "$pod")"
+  if [ -n "$id" ]; then
+    confirm "A stale registration for $pod exists (id ${id//$'\n'/ }). Remove it?"
+    for i in $id; do ms_etcdctl "" member remove "$i" >/dev/null; done
+  fi
+  ms_cluster_ok || { kubectl uncordon "$node" >/dev/null; die "Mayastor etcd cluster check fails; not starting $pod (other nodes left cordoned)"; }
+  ok "no member registered for $pod and the cluster check passes"
+  kubectl -n openebs delete pod "$pod" --wait=false >/dev/null 2>&1 || true
+  kubectl uncordon "$node" >/dev/null
+  i=0
+  sleep 15
+  until kubectl -n openebs get pod "$pod" -o jsonpath='{.spec.nodeName}{" "}{.status.containerStatuses[0].ready}' 2>/dev/null | grep "^$node true" >/dev/null; do
+    i=$((i+10))
+    [ "$i" -lt 420 ] || die "$pod not Ready on $node (nodes still cordoned). Check: kubectl -n openebs exec $pod -c etcd -- sh -c 'tail -5 /tmp/tmp.*'"
+    sleep 10
+  done
+  kubectl uncordon -l kubernetes.io/os=linux >/dev/null
+  [ "$(ms_etcd_started "")" = "3" ] || die "Mayastor etcd does not show 3 started members"
+  ms_cluster_ok || die "Mayastor etcd cluster check fails after the rejoin"
+  ok "$pod rejoined on $node"
+}
+
+# --- Terraform -------------------------------------------------------------
+
+tf() { (cd "$TF_DIR" && terraform "$@"); }
+
+tf_apply_targets() { # targets...
+  local args=() t
+  for t in "$@"; do args+=("-target=$t"); done
+  tf plan -input=false -out=/tmp/consolidate.tfplan ${args[@]+"${args[@]}"}
+  if tf show -no-color /tmp/consolidate.tfplan \
+      | grep -E '(proxmox_vm_qemu|talos_machine_bootstrap)\..* (will be (created|destroyed)|must be replaced)'; then
+    die "plan would create, destroy or replace a VM or the cluster bootstrap"
+  fi
+  confirm "Apply the plan above?"
+  tf apply -input=false /tmp/consolidate.tfplan
+  rm -f /tmp/consolidate.tfplan
+}
+
+tf_state_rm_if_present() { # addresses...
+  local a
+  for a in "$@"; do
+    if tf state list 2>/dev/null | grep -xF "$a" >/dev/null; then
+      tf state rm "$a" >/dev/null && ok "removed from Terraform state: $a"
+    else
+      info "not in Terraform state (already removed?): $a"
+    fi
+  done
+}
+
+# --- Composite steps -------------------------------------------------------
+
+drain() { # node
+  if kubectl drain "$1" --ignore-daemonsets --delete-emptydir-data --timeout=10m >&2; then
+    ok "$1 drained"; return
+  fi
+  confirm "Drain of $1 is blocked (usually a PodDisruptionBudget). Delete its remaining pods without eviction?"
+  kubectl drain "$1" --ignore-daemonsets --delete-emptydir-data --disable-eviction --timeout=10m >&2
+  ok "$1 drained"
+}
+
+# Retire a plain worker: no etcd, just drain and power off.
+retire_worker() { # node ip host vmid tf_vm_addr tf_apply_addr
+  local node="$1" ip="$2" host="$3" vmid="$4"
+  log "Retire $node ($ip, VM $vmid on $host)"
+  wait_volumes_safe_without "$node"
+  confirm "Drain and power off $node? Its Mayastor pool goes away with it."
+  drain "$node"
+  talos_poweroff "$ip" "$host" "$vmid"
+  kubectl delete node "$node" --wait=false >&2 || true
+  tf_state_rm_if_present "$5" "$6"
+  ok "$node retired (VM $vmid left stopped; delete it in Proxmox later)"
+}
+
+preflight() { # expected k8s etcd members
+  need kubectl talosctl terraform jq ssh curl
+  check_pve
+  setup_talosconfig
+  check_nodes_ready
+  check_k8s_etcd "$1"
+  mayastor_api
+  wait_volumes_online 60 || info "some volumes are not Online (shown above); the per-node gates still protect last copies"
+  etcd_snapshot
+}
+
+# Promote a worker VM to control plane in place (pool disk kept).
+promote() { # node ip host vmid cpu_args...
+  local node="$1" ip="$2" host="$3" vmid="$4"; shift 4
+  local members pod
+  members="$(k8s_etcd_members | wc -l | tr -d ' ')"
+  log "Promote $node ($ip, VM $vmid on $host)"
+  pod="$(openebs_etcd_pod_on "$node")"
+  [ -z "$pod" ] || [ "$(ms_etcd_started "$node")" = "3" ] || die "Mayastor etcd does not have 3 started members"
+  wait_volumes_safe_without "$node"
+  drain "$node"
+  openebs_etcd_remove_member_on "$node" "$pod"
+  confirm "Wipe $node's STATE and EPHEMERAL partitions now? (Only sda system partitions; the pool disk sdb is not touched.)"
+  tctl -n "$ip" reset --system-labels-to-wipe STATE --system-labels-to-wipe EPHEMERAL --graceful=false --reboot=false --wait=false >/dev/null 2>&1 || true
+  wait_vm_stopped "$host" "$vmid"
+  vm_set "$host" "$vmid" "$@"
+  ok "VM $vmid CPU set: $*"
+  vm_start "$host" "$vmid"
+  wait_talos_maintenance "$ip"
+  tf_apply_targets "talos_machine_configuration_apply.controller[\"$node\"]"
+  wait_k8s_etcd $((members+1)) 900
+  wait_node_ready "$node"
+  kubectl uncordon "$node" >/dev/null
+  ok "$node uncordoned"
+  wait_pool_online "$node"
+  openebs_etcd_recreate_on "$node" "$pod"
+}
+
+# Retire an old control plane node (leaves etcd cleanly, powers off).
+retire_master() { # node ip host vmid tf_vm_addr tf_apply_addr
+  local node="$1" ip="$2" host="$3" vmid="$4" vm_addr="$5" ap_addr="$6" members
+  members="$(k8s_etcd_members | wc -l | tr -d ' ')"
+  log "Retire $node ($ip, VM $vmid on $host)"
+  check_k8s_etcd "$members"
+  [ "$members" -ge 4 ] || die "only $members etcd members; promote first"
+  confirm "Reset $node (leaves etcd, drains, powers off)? Kubernetes etcd goes $members -> $((members-1))."
+  tctl -n "$ip" reset --graceful --reboot=false --wait=false >/dev/null 2>&1 || true
+  wait_vm_stopped "$host" "$vmid"
+  wait_k8s_etcd $((members-1)) 600
+  kubectl delete node "$node" --wait=false >/dev/null 2>&1 || true
+  tf_state_rm_if_present "$vm_addr" "$ap_addr"
+  ok "$node retired (VM $vmid left stopped; delete it in Proxmox later)"
+}
+
+# Final memory needs the old VMs off first. One restart.
+resize_memory() { # node ip host vmid mem_mib
+  log "Give $1 its final memory (${5} MiB)"
+  wait_volumes_safe_without "$1"
+  talos_poweroff "$2" "$3" "$4"
+  vm_set "$3" "$4" --memory "$5"
+  vm_start "$3" "$4"
+  wait_talos_up "$2"
+  sleep 45  # let the node controller see the fresh kubelet, not the stale Ready
+  wait_node_ready "$1"
+  wait_pool_online "$1"
+}

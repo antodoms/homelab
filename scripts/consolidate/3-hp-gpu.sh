@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Phase 3, hp-gpu: retire talos-worker-01, promote talos-worker-00 in place
+# (24 cores as 2 sockets x 12, NUMA), retire talos-master-00, give
+# talos-worker-00 144 GiB, then let Terraform drop pool-on-talos-worker-01
+# and check that a full plan is clean.
+# shellcheck source=lib.sh
+source "$(dirname "$0")/lib.sh"
+TALOS_EP=10.30.0.26
+
+preflight 3
+
+retire_worker talos-worker-01 10.30.0.21 hp-gpu 301 \
+  'module.compute_worker["hp-gpu"].proxmox_vm_qemu.talos["1"]' \
+  'talos_machine_configuration_apply.worker[1]'
+
+promote talos-worker-00 10.30.0.20 hp-gpu 300 --sockets 2 --cores 12 --numa 1
+
+etcd_snapshot
+retire_master talos-master-00 10.30.0.10 hp-gpu 200 \
+  'module.compute_master["hp-gpu"].proxmox_vm_qemu.talos["0"]' \
+  'talos_machine_configuration_apply.controller[0]'
+
+resize_memory talos-worker-00 10.30.0.20 hp-gpu 300 147456
+wait_k8s_etcd 3 600
+check_nodes_ready
+
+log "Update the ArgoCD bootstrap (removes pool-on-talos-worker-01)"
+tf_apply_targets 'kubectl_manifest.bootstrap'
+i=0
+while kubectl -n openebs get diskpool pool-on-talos-worker-01 >/dev/null 2>&1; do
+  i=$((i+10))
+  if [ "$i" -ge 300 ]; then
+    confirm "pool-on-talos-worker-01 is stuck deleting (its node is gone). Remove its finalizer?"
+    kubectl -n openebs patch diskpool pool-on-talos-worker-01 --type merge -p '{"metadata":{"finalizers":null}}' >&2
+    break
+  fi
+  sleep 10
+done
+ok "pool-on-talos-worker-01 gone"
+
+log "Full Terraform plan (should show no VM changes)"
+tf_apply_targets
+wait_volumes_online 3600 || info "some volumes still rebuilding; check with kubectl mayastor or /v0/volumes"
+log "Consolidation done: one Talos VM per server. Old VMs 200, 201, 202 and 301 are stopped; delete them in Proxmox when you're happy."

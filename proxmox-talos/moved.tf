@@ -1,17 +1,34 @@
-# State moves for workers promoted to control plane (docs/talos-consolidation.md).
-# Without these, Terraform would try to destroy the worker VM (blocked by
-# prevent_destroy) and clone a brand-new control plane VM in its place.
+# State moves for the consolidation to one Talos VM per Proxmox server
+# (docs/talos-consolidation.md). Resources are now keyed by hostname instead of
+# list position, so adding or removing a node no longer shifts other nodes.
+#
+# Only nodes that stay are moved here. Retired nodes (talos-master-00/01/02,
+# talos-worker-01) are removed from state by scripts/consolidate once their VM
+# is shut down; until then a full `terraform plan` stops on prevent_destroy,
+# which is intended.
 
-# talos-worker-06 (VM 303, hp-z-server-b) -> control plane
 moved {
-  from = module.compute_worker["hp-z-server-b"].proxmox_vm_qemu.talos["0"]
-  to   = module.compute_master["hp-z-server-b"].proxmox_vm_qemu.talos["1"]
+  from = module.compute_master["hp-z-server-b"].proxmox_vm_qemu.talos["1"]
+  to   = module.compute_master["hp-z-server-b"].proxmox_vm_qemu.talos["talos-worker-06"]
+}
+moved {
+  from = module.compute_worker["hp-z-server-a"].proxmox_vm_qemu.talos["0"]
+  to   = module.compute_master["hp-z-server-a"].proxmox_vm_qemu.talos["talos-worker-02"]
+}
+moved {
+  from = module.compute_worker["hp-gpu"].proxmox_vm_qemu.talos["0"]
+  to   = module.compute_master["hp-gpu"].proxmox_vm_qemu.talos["talos-worker-00"]
 }
 
-# Its machine config is now rendered as controlplane. Talos refuses a machine
-# type change on a running node, so apply only after the node has been reset
-# into maintenance mode (runbook step 3); the apply then joins it to etcd.
 moved {
-  from = talos_machine_configuration_apply.worker[3]
-  to   = talos_machine_configuration_apply.controller[3]
+  from = talos_machine_configuration_apply.controller[3]
+  to   = talos_machine_configuration_apply.controller["talos-worker-06"]
+}
+moved {
+  from = talos_machine_configuration_apply.worker[2]
+  to   = talos_machine_configuration_apply.controller["talos-worker-02"]
+}
+moved {
+  from = talos_machine_configuration_apply.worker[0]
+  to   = talos_machine_configuration_apply.controller["talos-worker-00"]
 }
