@@ -43,8 +43,7 @@ keeps it in the S3 state, so `terraform apply` recreates the same Secret.
   `configarr` CronJob and applies `configarr.config` from `values.yaml`
   through each app's API, using the same keys. It never deletes anything
   that isn't listed, except root folders (see Edge cases).
-  `configarr.dryRun: true` (the current setting) makes it only log what
-  it would do; set it to `false` once the log looks right.
+  `configarr.dryRun: true` makes it only log what it would do.
 - **Sonarr backups** go to `/backups`, which is
   `config/backups/sonarr` on the NAS share
   (`10.27.27.3:/volume1/Plex/Library/K8S`). Daily, kept 28 days.

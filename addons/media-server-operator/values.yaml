@@ -537,7 +537,7 @@ mediafusion:
 # what it would change (see docs/media-server-config.md).
 configarr:
   enabled: true
-  dryRun: true
+  dryRun: false
   schedule: "17 * * * *"
   logLevel: info
   image:
@@ -624,12 +624,14 @@ configarr:
               type: transmission
               enable: true
               priority: 1
+              # No movie_category: Radarr's client never had one, and adding
+              # it would make Radarr lose track of downloads already running
+              # and save new ones into a radarr/ subfolder.
               fields:
-                host: transmission
+                host: transmission.media-server-operator.svc
                 port: 9091
                 use_ssl: false
                 url_base: /transmission/
-                movie_category: radarr
           update_password_on_test_fail: true
           delete_unmanaged:
             enabled: false
