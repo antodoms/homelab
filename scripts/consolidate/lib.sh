@@ -22,8 +22,8 @@ die()  { printf '\n\033[1;31mSTOP: %s\033[0m\n' "$*" >&2; exit 1; }
 
 confirm() {
   local ans
-  printf '\n\033[1;33m%s\033[0m\nType yes to continue: ' "$*" >/dev/tty
-  read -r ans </dev/tty
+  printf '\n\033[1;33m%s\033[0m\nType yes to continue: ' "$*" >&2
+  read -r ans <"${CONFIRM_TTY:-/dev/tty}"
   [ "$ans" = "yes" ] || die "not confirmed"
 }
 
@@ -126,11 +126,16 @@ pve() { ssh -o BatchMode=yes -o ConnectTimeout=10 "$PVE_SSH" pvesh "$@"; }
 
 check_pve() {
   pve get /version --output-format json >/dev/null 2>&1 \
-    || die "cannot run pvesh via ssh $PVE_SSH (set PVE_SSH=root@<proxmox-ip>)"
+    || die "ssh $PVE_SSH needs a key (no password prompt allowed here). Run: ssh-copy-id $PVE_SSH, then: ssh -o BatchMode=yes $PVE_SSH pvesh get /version"
   ok "Proxmox reachable via $PVE_SSH"
 }
 
-vm_status() { pve get "/nodes/$1/qemu/$2/status/current" --output-format json | jq -r .status; }
+# pvesh can print warnings such as "user config - ignore invalid privilege
+# 'VM.Monitor'"; keep only the JSON line.
+vm_status() {
+  pve get "/nodes/$1/qemu/$2/status/current" --output-format json 2>/dev/null \
+    | grep '^{' | jq -r .status
+}
 
 wait_vm_stopped() { # host vmid
   local i=0
