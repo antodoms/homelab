@@ -31,8 +31,12 @@ keeps it in the S3 state, so `terraform apply` recreates the same Secret.
     `SONARR__AUTH__APIKEY` / `RADARR__AUTH__APIKEY`, which override
     `config.xml`. SABnzbd's init container writes `api_key` into
     `sabnzbd.ini` on every start.
-  - The app-side refs are `optional`: until Terraform has created
-    `arr-api-keys`, each app keeps its own key.
+  - The refs are not optional: until Terraform has created
+    `arr-api-keys`, Sonarr, Radarr and SABnzbd wait in
+    `CreateContainerConfigError` and start by themselves once it exists.
+    (They were optional at first, but Reloader only reacts to changes to
+    an existing Secret, not to its creation, so pods that started first
+    kept their old keys.)
   - To read a key (for a phone app, say):
     `kubectl -n media-server-operator get secret arr-api-keys -o jsonpath='{.data.SONARR_API_KEY}' | base64 -d`
 - **[Configarr](https://configarr.de)** (AGPL-3.0) runs hourly as the
@@ -49,9 +53,8 @@ keeps it in the S3 state, so `terraform apply` recreates the same Secret.
 
 1. `terraform apply` in `proxmox-talos` (creates `arr-api-keys`), then
    merge. ArgoCD restarts Sonarr, Radarr and SABnzbd with the new keys.
-   The other order works too: until the Secret exists the apps keep their
-   old keys and the Configarr job fails to start; Reloader restarts the
-   apps once Terraform creates it.
+   The other order works too: the apps wait until Terraform creates the
+   Secret. After that, Reloader restarts them whenever a key changes.
 2. The new keys break the old links between the apps until Configarr's
    first run (within the hour; to run it now:
    `kubectl -n media-server-operator create job --from=cronjob/configarr configarr-now`).
