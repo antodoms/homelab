@@ -32,7 +32,7 @@ is retired.
 ## Scripted path for the rest (scripts/consolidate)
 
 worker-06 was promoted by hand (section below). The rest runs as one script per
-server, from the repo root on `main`, on a machine with `kubectl`, `talosctl`,
+server, on `main`, from a folder where `kubectl` works (e.g. `proxmox-talos`, as `../scripts/consolidate/...`), on a machine with `kubectl`, `talosctl`,
 `terraform`, `jq` and SSH as root to a Proxmox node (`PVE_SSH`, default
 `root@10.27.27.15`; `pvesh` there reaches every host):
 
@@ -41,6 +41,18 @@ scripts/consolidate/1-hp-z-server-b.sh   # kubeconfig -> worker-06, retire maste
 scripts/consolidate/2-hp-z-server-a.sh   # promote worker-02 (16 cores), retire master-01, 72 GiB
 scripts/consolidate/3-hp-gpu.sh          # retire worker-01, promote worker-00 (2x12 cores, NUMA), retire master-00, 144 GiB, drop pool-on-talos-worker-01, full plan
 ```
+
+Or, from `proxmox-talos`: `make consolidate-1`, `make consolidate-2`,
+`make consolidate-3` (same inputs as `make apply`).
+
+Phase 1 first records `moved.tf` in the state with `terraform state mv` (after
+`terraform state pull` to a backup file in the repo root) and forgets the
+retired nodes' config-apply records. Targeted plans refuse to run while moves
+are pending, and a full plan can't be used before the retired VMs are gone.
+Every plan is checked: nothing may be destroyed or replaced (except the
+kubeconfig), no VM created, and no node's config may change unless that node is
+the target. The kubeconfig is moved to talos-worker-06 only in phase 3, because
+its plan includes every node's config.
 
 Each script stops on the first failed check and asks for a typed `yes` before
 every wipe, every etcd member change and every `terraform apply` (after showing
