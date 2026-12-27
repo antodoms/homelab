@@ -17,6 +17,12 @@ openebs:
         initContainers:
           enabled: false
     etcd:
+      # Members never bootstrap a new cluster from here on: a member that
+      # starts on an empty volume adds itself to the running cluster and
+      # joins it. Without this the pod got no ETCD_INITIAL_CLUSTER_STATE, so
+      # a rejoining member could start as "new" and never sync. Members that
+      # already have data ignore it.
+      initialClusterState: existing
       # A member that joins with an empty data dir (after a Talos reset) has
       # to receive a full snapshot and replay the log. At 375m/384Mi it was
       # throttled (and could be OOM-killed) and never got Ready, whatever the
