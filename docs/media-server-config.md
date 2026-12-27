@@ -38,8 +38,7 @@ keeps it in the S3 state, so `terraform apply` recreates the same Secret.
 - **[Configarr](https://configarr.de)** (AGPL-3.0) runs hourly as the
   `configarr` CronJob and applies `configarr.config` from `values.yaml`
   through each app's API, using the same keys. It never deletes anything
-  that isn't listed, except root folders (only `/tv` and `/movies` are
-  kept). Set `configarr.dryRun: true` to make it only log what it would do.
+  that isn't listed, except Sonarr root folders (only `/tv` is kept). Set `configarr.dryRun: true` to make it only log what it would do.
 - **Sonarr backups** go to `/backups`, which is
   `config/backups/sonarr` on the NAS share
   (`10.27.27.3:/volume1/Plex/Library/K8S`). Daily, kept 28 days.
@@ -86,9 +85,13 @@ keeps it in the S3 state, so `terraform apply` recreates the same Secret.
 
 ## Edge cases
 
-- **Root folders**: Configarr removes any Sonarr/Radarr root folder other
-  than `/tv` and `/movies` (the folder entry, not files). Add any extra
-  ones to `configarr.config` first.
+- **Root folders**: Configarr removes any Sonarr root folder other than
+  `/tv` (the folder entry, not files), so add new ones to
+  `configarr.config`. Radarr's root folders are not managed.
+- **Timeouts**: Configarr gives each API call 10 seconds and that can't be
+  changed. A slow app (just restarted, or CPU-throttled) makes a run fail
+  part-way; the next hourly run picks up where it left off. Sonarr's and
+  Radarr's CPU limits are 1 core for that reason.
 - **Restoring a Sonarr backup**: the old API key inside it is ignored,
   because the env var overrides `config.xml`. Configarr re-fixes the
   SABnzbd key in its download clients on the next run.

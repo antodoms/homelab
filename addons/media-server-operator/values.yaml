@@ -81,7 +81,7 @@ sonarr:
         weight: 1
   resources:
     limits:
-      cpu: "200m"
+      cpu: "1"
       memory: "4Gi"
     requests:
       cpu: "100m"
@@ -139,7 +139,7 @@ radarr:
         weight: 1
   resources:
     limits:
-      cpu: "200m"
+      cpu: "1"
       memory: "4Gi"
     requests:
       cpu: "100m"
@@ -558,6 +558,8 @@ configarr:
       series:
         base_url: http://sonarr:8989/sonarr
         api_key: !env SONARR_API_KEY
+        # Configarr deletes every Sonarr root folder not listed here, so add
+        # any new one here rather than only in the UI.
         root_folders:
           - /tv
         download_clients:
@@ -598,8 +600,9 @@ configarr:
       movies:
         base_url: http://radarr:7878/radarr
         api_key: !env RADARR_API_KEY
-        root_folders:
-          - /movies
+        # No root_folders: Configarr deletes every root folder not listed,
+        # and Radarr has folders that aren't in Git. Its config is on the
+        # NAS, so they survive anyway.
         download_clients:
           data:
             - name: SABnzbd
