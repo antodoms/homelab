@@ -533,11 +533,11 @@ mediafusion:
 
 # Configarr applies the *arr settings below from Git on a schedule.
 # API keys come from the arr-api-keys Secret that Terraform generates
-# (proxmox-talos/media-server-secrets.tf). Set dryRun: true to only log
+# (proxmox-talos/media-server-secrets.tf). dryRun: true only logs
 # what it would change (see docs/media-server-config.md).
 configarr:
   enabled: true
-  dryRun: false
+  dryRun: true
   schedule: "17 * * * *"
   logLevel: info
   image:
@@ -600,9 +600,13 @@ configarr:
       movies:
         base_url: http://radarr:7878/radarr
         api_key: !env RADARR_API_KEY
-        # No root_folders: Configarr deletes every root folder not listed,
-        # and Radarr has folders that aren't in Git. Its config is on the
-        # NAS, so they survive anyway.
+        # Configarr deletes every Radarr root folder not listed here, so add
+        # any new one here rather than only in the UI. These match the
+        # live setup (2026-12-27); /downloads/complete holds one movie.
+        root_folders:
+          - /downloads/complete
+          - /downloads/complete/Movies
+          - /downloads/complete/New
         download_clients:
           data:
             - name: SABnzbd

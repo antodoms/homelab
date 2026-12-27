@@ -38,7 +38,9 @@ keeps it in the S3 state, so `terraform apply` recreates the same Secret.
 - **[Configarr](https://configarr.de)** (AGPL-3.0) runs hourly as the
   `configarr` CronJob and applies `configarr.config` from `values.yaml`
   through each app's API, using the same keys. It never deletes anything
-  that isn't listed, except Sonarr root folders (only `/tv` is kept). Set `configarr.dryRun: true` to make it only log what it would do.
+  that isn't listed, except root folders (see Edge cases).
+  `configarr.dryRun: true` (the current setting) makes it only log what
+  it would do; set it to `false` once the log looks right.
 - **Sonarr backups** go to `/backups`, which is
   `config/backups/sonarr` on the NAS share
   (`10.27.27.3:/volume1/Plex/Library/K8S`). Daily, kept 28 days.
@@ -87,7 +89,12 @@ keeps it in the S3 state, so `terraform apply` recreates the same Secret.
 
 - **Root folders**: Configarr removes any Sonarr root folder other than
   `/tv` (the folder entry, not files), so add new ones to
-  `configarr.config`. Radarr's root folders are not managed.
+  `configarr.config`. Same for Radarr, whose list is
+  `/downloads/complete`, `/downloads/complete/Movies` and
+  `/downloads/complete/New`.
+- **Job status**: Configarr exits 0 even when an app fails, so a
+  Succeeded job proves nothing. Read the "Execution Summary" line at the
+  end of the log: every app should be `(1/0/0)`.
 - **Timeouts**: Configarr gives each API call 10 seconds and that can't be
   changed. A slow app (just restarted, or CPU-throttled) makes a run fail
   part-way; the next hourly run picks up where it left off. Sonarr's and
