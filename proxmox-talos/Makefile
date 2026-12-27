@@ -1,6 +1,6 @@
 ONESHELL:
 .SHELL := /bin/bash
-.PHONY: apply output refresh apply plan prep destroy
+.PHONY: apply output refresh apply plan prep destroy consolidate-1 consolidate-2 consolidate-3
 BOLD=$(shell tput bold)
 RED=$(shell tput setaf 1)
 GREEN=$(shell tput setaf 2)
@@ -98,3 +98,13 @@ output: prep ## Export the output values in a json file
 	@echo "$(GREEN)talosctl --talosconfig=outputs/${ACCOUNT}/talosconfig config info$(RESET)"
 	@echo "$(BOLD)octant examples:$(RESET)"
 	@echo "$(GREEN)KUBECONFIG=outputs/${ACCOUNT}/kubeconfig octant$(RESET)"
+
+# Talos consolidation (docs/talos-consolidation.md), one server per target, in order.
+consolidate-1: prep ## Consolidation phase 1: hp-z-server-b (retire master-02)
+	@../scripts/consolidate/1-hp-z-server-b.sh
+
+consolidate-2: prep ## Consolidation phase 2: hp-z-server-a (promote worker-02, retire master-01)
+	@../scripts/consolidate/2-hp-z-server-a.sh
+
+consolidate-3: prep ## Consolidation phase 3: hp-gpu (retire worker-01, promote worker-00, retire master-00)
+	@../scripts/consolidate/3-hp-gpu.sh

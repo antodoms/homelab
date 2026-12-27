@@ -13,8 +13,15 @@ PVE_SSH="${PVE_SSH:-root@10.27.27.15}"
 # Talos API endpoint used for talosctl; must be a control plane node that stays
 # up for the whole phase. Each phase script sets it.
 TALOS_EP="${TALOS_EP:-10.30.0.26}"
+RETIRED_APPLY=(
+  'talos_machine_configuration_apply.controller[0]'
+  'talos_machine_configuration_apply.controller[1]'
+  'talos_machine_configuration_apply.controller[2]'
+  'talos_machine_configuration_apply.worker[1]'
+)
 # Same as the Makefile's ACCOUNT default (config/vars/homelab.json).
 export TF_VAR_account="${TF_VAR_account:-homelab}"
+export TF_VAR_aws_region="${TF_VAR_aws_region:-ap-southeast-2}"
 
 # All messages go to stderr so functions can return values on stdout.
 log()  { printf '\n\033[1;34m==> %s\033[0m\n' "$*" >&2; }
@@ -312,14 +319,80 @@ openebs_etcd_recreate_on() { # node pod
 
 tf() { (cd "$TF_DIR" && terraform "$@"); }
 
+# Record moved.tf in the state with explicit `terraform state mv`, once.
+# Targeted plans refuse to run while any moved block is still pending
+# ("Moved resource instances excluded by targeting"), and a full plan can't be
+# used yet because it would also try to destroy the retired VMs. Idempotent:
+# a pair is skipped when its source is no longer in the state.
+tf_record_moves() {
+  local pairs from to n=0 state backup
+  pairs="$(awk '
+    /^[[:space:]]*from[[:space:]]*=/ {sub(/^[[:space:]]*from[[:space:]]*=[[:space:]]*/, ""); f=$0}
+    /^[[:space:]]*to[[:space:]]*=/   {sub(/^[[:space:]]*to[[:space:]]*=[[:space:]]*/, ""); print f "\t" $0}
+  ' "$TF_DIR/moved.tf")"
+  state="$(tf state list)"
+  while IFS="$(printf '\t')" read -r from to; do
+    [ -n "$from" ] || continue
+    if printf '%s\n' "$state" | grep -xF "$from" >/dev/null; then
+      n=$((n+1))
+    elif ! printf '%s\n' "$state" | grep -xF "$to" >/dev/null; then
+      die "moved.tf: neither $from nor $to is in the Terraform state"
+    fi
+  done <<EOF_PAIRS
+$pairs
+EOF_PAIRS
+  # Config-apply records of retired nodes. Targeted plans pull in
+  # talos_machine_bootstrap, which depends on every controller apply, so these
+  # orphans would show up as "destroy" in every plan. Forgetting them changes
+  # nothing on the nodes.
+  local a retired=""
+  for a in "${RETIRED_APPLY[@]}"; do
+    printf '%s\n' "$state" | grep -xF "$a" >/dev/null && retired="$retired $a"
+  done
+  [ "$n" -gt 0 ] || [ -n "$retired" ] || { ok "Terraform state already uses the new addresses"; return 0; }
+  backup="$REPO_ROOT/terraform-state-before-moves-$(date +%Y%m%d-%H%M%S).tfstate"
+  tf state pull > "$backup"
+  [ -s "$backup" ] || die "could not back up the Terraform state"
+  ok "Terraform state backup: $backup"
+  info "moves to record:"
+  printf '%s\n' "$pairs" | while IFS="$(printf '\t')" read -r from to; do
+    printf '%s\n' "$state" | grep -xF "$from" >/dev/null && info "  $from -> $to"
+  done
+  for a in $retired; do info "  forget $a"; done
+  confirm "Record these $n moves and forget the retired nodes' config-apply records in the Terraform state? (state only; nothing changes on the cluster)"
+  while IFS="$(printf '\t')" read -r from to; do
+    [ -n "$from" ] || continue
+    printf '%s\n' "$state" | grep -xF "$from" >/dev/null || continue
+    tf state mv -lock=true "$from" "$to" >/dev/null
+    ok "moved $from -> $to"
+  done <<EOF_PAIRS
+$pairs
+EOF_PAIRS
+  for a in $retired; do tf state rm -lock=true "$a" >/dev/null && ok "forgot $a"; done
+}
+
 tf_apply_targets() { # targets...
   local args=() t
   for t in "$@"; do args+=("-target=$t"); done
   tf plan -input=false -out=/tmp/consolidate.tfplan ${args[@]+"${args[@]}"}
-  if tf show -no-color /tmp/consolidate.tfplan \
-      | grep -E '(proxmox_vm_qemu|talos_machine_bootstrap)\..* (will be (created|destroyed)|must be replaced)'; then
-    die "plan would create, destroy or replace a VM or the cluster bootstrap"
+  local bad
+  bad="$(tf show -no-color /tmp/consolidate.tfplan \
+    | grep -E '^ *# .* (will be destroyed|must be replaced)' \
+    | grep -v 'talos_cluster_kubeconfig.this must be replaced' || true)"
+  if tf show -no-color /tmp/consolidate.tfplan | grep -E '^ *# .*proxmox_vm_qemu.* will be created' >/dev/null; then
+    bad="$bad (creates a VM)"
   fi
+  # A node's config may only change when that node is the target: a stray
+  # update would push control plane config to a running worker.
+  local t line
+  while read -r line; do
+    [ -n "$line" ] || continue
+    for t in "$@"; do [ "$line" = "$t" ] && continue 2; done
+    bad="$bad $line (config change on a node that isn't the target)"
+  done <<EOF_CHANGED
+$(tf show -no-color /tmp/consolidate.tfplan | sed -nE 's/^ *# (talos_machine_configuration_apply\.[^ ]+) will be .*/\1/p')
+EOF_CHANGED
+  [ -z "$bad" ] || { info "$bad"; die "plan would change something it must not (above); nothing applied"; }
   confirm "Apply the plan above?"
   tf apply -input=false /tmp/consolidate.tfplan
   rm -f /tmp/consolidate.tfplan
@@ -331,7 +404,7 @@ tf_state_rm_if_present() { # addresses...
     if tf state list 2>/dev/null | grep -xF "$a" >/dev/null; then
       tf state rm "$a" >/dev/null && ok "removed from Terraform state: $a"
     else
-      info "not in Terraform state (already removed?): $a"
+      die "not in Terraform state: $a (check terraform state list; nothing was removed)"
     fi
   done
 }
@@ -348,7 +421,7 @@ drain() { # node
 }
 
 # Retire a plain worker: no etcd, just drain and power off.
-retire_worker() { # node ip host vmid tf_vm_addr tf_apply_addr
+retire_worker() { # node ip host vmid tf_vm_addr
   local node="$1" ip="$2" host="$3" vmid="$4"
   log "Retire $node ($ip, VM $vmid on $host)"
   wait_volumes_safe_without "$node"
@@ -356,7 +429,7 @@ retire_worker() { # node ip host vmid tf_vm_addr tf_apply_addr
   drain "$node"
   talos_poweroff "$ip" "$host" "$vmid"
   kubectl delete node "$node" --wait=false >&2 || true
-  tf_state_rm_if_present "$5" "$6"
+  tf_state_rm_if_present "$5"
   ok "$node retired (VM $vmid left stopped; delete it in Proxmox later)"
 }
 
@@ -369,6 +442,7 @@ preflight() { # expected k8s etcd members
   setup_talosconfig
   check_nodes_ready
   check_k8s_etcd "$1"
+  tf_record_moves
   mayastor_api
   wait_volumes_online 60 || info "some volumes are not Online (shown above); the per-node gates still protect last copies"
   etcd_snapshot
@@ -402,8 +476,8 @@ promote() { # node ip host vmid cpu_args...
 }
 
 # Retire an old control plane node (leaves etcd cleanly, powers off).
-retire_master() { # node ip host vmid tf_vm_addr tf_apply_addr
-  local node="$1" ip="$2" host="$3" vmid="$4" vm_addr="$5" ap_addr="$6" members
+retire_master() { # node ip host vmid tf_vm_addr
+  local node="$1" ip="$2" host="$3" vmid="$4" vm_addr="$5" members
   members="$(k8s_etcd_members | wc -l | tr -d ' ')"
   log "Retire $node ($ip, VM $vmid on $host)"
   check_k8s_etcd "$members"
@@ -413,7 +487,7 @@ retire_master() { # node ip host vmid tf_vm_addr tf_apply_addr
   wait_vm_stopped "$host" "$vmid"
   wait_k8s_etcd $((members-1)) 600
   kubectl delete node "$node" --wait=false >/dev/null 2>&1 || true
-  tf_state_rm_if_present "$vm_addr" "$ap_addr"
+  tf_state_rm_if_present "$vm_addr"
   ok "$node retired (VM $vmid left stopped; delete it in Proxmox later)"
 }
 
