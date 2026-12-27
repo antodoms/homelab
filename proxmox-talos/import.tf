@@ -15,39 +15,5 @@ import {
   id = "media-server-operator/mediafusion-secrets"
 }
 
-
-import {
-  to = module.compute_master["hp-gpu"].proxmox_vm_qemu.talos["0"]
-  id = "hp-gpu/qemu/200"
-}
-
-import {
-  to = module.compute_master["hp-z-server-a"].proxmox_vm_qemu.talos["0"]
-  id = "hp-z-server-a/qemu/201"
-}
-
-import {
-  to = module.compute_master["hp-z-server-b"].proxmox_vm_qemu.talos["0"]
-  id = "hp-z-server-b/qemu/202"
-}
-
-import {
-  to = module.compute_worker["hp-gpu"].proxmox_vm_qemu.talos["0"]
-  id = "hp-gpu/qemu/300"
-}
-
-import {
-  to = module.compute_worker["hp-gpu"].proxmox_vm_qemu.talos["1"]
-  id = "hp-gpu/qemu/301"
-}
-
-import {
-  to = module.compute_worker["hp-z-server-a"].proxmox_vm_qemu.talos["0"]
-  id = "hp-z-server-a/qemu/302"
-}
-
-import {
-  # talos-worker-06, promoted to control plane (see moved.tf)
-  to = module.compute_master["hp-z-server-b"].proxmox_vm_qemu.talos["1"]
-  id = "hp-z-server-b/qemu/303"
-}
+# Proxmox VM import blocks removed: all VMs are in state, and their module
+# addresses are now keyed by hostname (see moved.tf).

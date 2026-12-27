@@ -29,7 +29,52 @@ is retired.
 - `kubectl mayastor get volumes`: all Online. `kubectl -n openebs get diskpools`: all Online.
 - ArgoCD apps Synced/Healthy; fresh `talosctl etcd snapshot`.
 
+## Scripted path for the rest (scripts/consolidate)
+
+worker-06 was promoted by hand (section below). The rest runs as one script per
+server, from the repo root on `main`, on a machine with `kubectl`, `talosctl`,
+`terraform`, `jq` and SSH as root to a Proxmox node (`PVE_SSH`, default
+`root@10.27.27.15`; `pvesh` there reaches every host):
+
+```
+scripts/consolidate/1-hp-z-server-b.sh   # kubeconfig -> worker-06, retire master-02, worker-06 to 48 GiB
+scripts/consolidate/2-hp-z-server-a.sh   # promote worker-02 (16 cores), retire master-01, 72 GiB
+scripts/consolidate/3-hp-gpu.sh          # retire worker-01, promote worker-00 (2x12 cores, NUMA), retire master-00, 144 GiB, drop pool-on-talos-worker-01, full plan
+```
+
+Each script stops on the first failed check and asks for a typed `yes` before
+every wipe, every etcd member change and every `terraform apply` (after showing
+the plan; it refuses a plan that creates, destroys or replaces a VM or the
+bootstrap). It takes a Kubernetes etcd snapshot (and a Mayastor etcd snapshot
+before removing a member) into the repo root; those files are untracked.
+
+What a promotion does: drain; remove that node's Mayastor etcd member while its
+pod can't run; reset STATE+EPHEMERAL without reboot (the VM powers off; the
+pool disk `sdb` is not wiped, so it isn't detached); set final cores; start;
+targeted apply of the control plane config; wait for the 4th etcd member and
+Ready; uncordon; recreate the Mayastor etcd member on an empty volume.
+
+Volume waits: before a node goes down the script waits only until every
+Mayastor volume has a healthy copy on another node. After 30 minutes it asks
+whether to go on anyway (that volume's data would be lost).
+
+Mayastor etcd rejoin: Bitnami's setup script joins the existing cluster from
+an empty data dir only if `etcdctl endpoint status --cluster` succeeds. A
+registered but not running member (such as the pod's own earlier
+registration) makes it bootstrap a one-node cluster with a rejected member ID
+("mismatch member"). The scripts therefore remove the member only while the
+pod is Pending, and start it on a fresh PVC only after the cluster check
+passes, with every other node cordoned for that minute.
+
+Terraform: resources are keyed by hostname (`moved.tf`). Retired nodes are
+removed from state by the scripts; until phase 3 finishes, a full
+`terraform plan` stops on `prevent_destroy` for them, which is expected. Don't
+run a full apply in between. Old VMs (200, 201, 202, 301) are left stopped;
+delete them in Proxmox afterwards.
+
 ## Promoting one server (example: worker-06 replaces master-02)
+
+Manual steps, as used for worker-06.
 
 Node-local data that the reset wipes (everything under `/var` is on EPHEMERAL):
 Mayastor's own etcd (`openebs-etcd-*`, localpv hostpath) and MinIO

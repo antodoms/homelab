@@ -8,67 +8,36 @@
     "ingress_domain": "homelab.home",
     "master_nodes": [
         {
-            "hostname": "talos-master-00",
-            "vm_id": 200,
-            "address": "10.30.0.10",
-            "cpu": "4",
-            "mem": 32768,
-            "node": "hp-gpu"
-        },
-        {
-            "hostname": "talos-master-01",
-            "vm_id": 201,
-            "address": "10.30.0.11",
-            "cpu": "4",
-            "mem": 32768,
-            "node": "hp-z-server-a"
-        },
-        {
-            "hostname": "talos-master-02",
-            "vm_id": 202,
-            "address": "10.30.0.12",
-            "cpu": "4",
-            "mem": 32768,
-            "node": "hp-z-server-b"
-        },
-        {
             "hostname": "talos-worker-06",
             "vm_id": 303,
             "address": "10.30.0.26",
-            "cpu": "4",
-            "mem": 24576,
+            "cpu": "16",
+            "mem": 49152,
             "node": "hp-z-server-b",
             "storage": true
-        }
-    ],
-    "worker_nodes": [
-        {
-            "hostname": "talos-worker-00",
-            "vm_id": 300,
-            "address": "10.30.0.20",
-            "cpu": "4",
-            "mem": 65536,
-            "node": "hp-gpu"
-        },
-        {
-            "hostname": "talos-worker-01",
-            "vm_id": 301,
-            "address": "10.30.0.21",
-            "cpu": "4",
-            "mem": 65536,
-            "node": "hp-gpu"
         },
         {
             "hostname": "talos-worker-02",
             "vm_id": 302,
             "address": "10.30.0.22",
-            "cpu": "4",
-            "mem": 32768,
-            "node": "hp-z-server-a"
+            "cpu": "16",
+            "mem": 73728,
+            "node": "hp-z-server-a",
+            "storage": true
+        },
+        {
+            "hostname": "talos-worker-00",
+            "vm_id": 300,
+            "address": "10.30.0.20",
+            "cpu": "24",
+            "mem": 147456,
+            "node": "hp-gpu",
+            "storage": true
         }
     ],
+    "worker_nodes": [],
     "nfs_server": {
-      "address": "10.27.27.3",
-      "media_server_path": "/volume1/Plex/Library/K8S"
+        "address": "10.27.27.3",
+        "media_server_path": "/volume1/Plex/Library/K8S"
     }
 }

@@ -1,5 +1,5 @@
 data "talos_machine_configuration" "controller" {
-  count = length(local.master_nodes)
+  for_each = { for n in local.master_nodes : n.hostname => n }
   cluster_name     = local.cluster_name
   cluster_endpoint = local.cluster_endpoint
   machine_secrets  = talos_machine_secrets.this.machine_secrets
@@ -14,14 +14,14 @@ data "talos_machine_configuration" "controller" {
       machine = {
         certSANs = [
           local.cluster_vip,
-          local.master_nodes[count.index].address,
+          each.value.address,
           "localhost"
         ]
         install = {
           disk = "/dev/sda"
         }
         network = {
-          hostname = local.master_nodes[count.index].hostname
+          hostname = each.value.hostname
           nameservers = [
             local.gateway_ip
           ]
@@ -30,7 +30,7 @@ data "talos_machine_configuration" "controller" {
               interface = "eth0"
               dhcp      = false
               addresses = [
-                "${local.master_nodes[count.index].address}/24"
+                "${each.value.address}/24"
               ]
               vip = {
                 ip = local.cluster_vip
@@ -74,7 +74,7 @@ data "talos_machine_configuration" "controller" {
   ],
   # Control plane nodes that also carry Mayastor storage and LoadBalancer
   # traffic (workers promoted to control plane; see docs/talos-consolidation.md).
-  try(local.master_nodes[count.index].storage, false) ? [
+  try(each.value.storage, false) ? [
     yamlencode(local.storage_node_machine_config),
     yamlencode({
       machine = {

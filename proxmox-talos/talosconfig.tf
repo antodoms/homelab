@@ -21,17 +21,17 @@ resource "talos_cluster_kubeconfig" "this" {
 }
 
 resource "talos_machine_configuration_apply" "controller" {
-  count = length(local.master_nodes)
+  for_each                    = { for n in local.master_nodes : n.hostname => n }
   client_configuration        = talos_machine_secrets.this.client_configuration
-  machine_configuration_input = data.talos_machine_configuration.controller[count.index].machine_configuration
-  node                        = local.master_nodes[count.index].address
+  machine_configuration_input = data.talos_machine_configuration.controller[each.key].machine_configuration
+  node                        = each.value.address
 }
 
 resource "talos_machine_configuration_apply" "worker" {
-  count = length(local.worker_nodes)
+  for_each                    = { for n in local.worker_nodes : n.hostname => n }
   client_configuration        = talos_machine_secrets.this.client_configuration
-  machine_configuration_input = data.talos_machine_configuration.worker[count.index].machine_configuration
-  node                        = local.worker_nodes[count.index].address
+  machine_configuration_input = data.talos_machine_configuration.worker[each.key].machine_configuration
+  node                        = each.value.address
 }
 
 // see https://registry.terraform.io/providers/siderolabs/talos/0.5.0/docs/resources/machine_bootstrap
@@ -44,4 +44,11 @@ resource "talos_machine_bootstrap" "this" {
   depends_on = [
     talos_machine_configuration_apply.controller,
   ]
+
+  # The cluster was bootstrapped once; the first master changes as nodes are
+  # replaced, and this must never be recreated (it would try to bootstrap
+  # etcd again).
+  lifecycle {
+    ignore_changes = all
+  }
 }

@@ -3,7 +3,7 @@
 resource "proxmox_vm_qemu" "talos" {
 
     # Dynamic provisioning of multiple nodes
-    for_each = { for idx, node in var.nodes : idx => node }
+    for_each = { for node in var.nodes : node.node_name => node }
 
     # VM General Settings
     target_node = var.proxmox_node

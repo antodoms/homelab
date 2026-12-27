@@ -1,5 +1,5 @@
 data "talos_machine_configuration" "worker" {
-  count = length(local.worker_nodes)
+  for_each = { for n in local.worker_nodes : n.hostname => n }
   cluster_name       = local.cluster_name
   cluster_endpoint   = local.cluster_endpoint
   machine_secrets    = talos_machine_secrets.this.machine_secrets
@@ -19,7 +19,7 @@ data "talos_machine_configuration" "worker" {
           disk = "/dev/sda"
         }
         network = {
-          hostname = local.worker_nodes[count.index].hostname
+          hostname = each.value.hostname
           nameservers = [
             local.gateway_ip
           ]
@@ -28,7 +28,7 @@ data "talos_machine_configuration" "worker" {
               interface = "eth0"
               dhcp      = false
               addresses = [
-                "${local.worker_nodes[count.index].address}/24"
+                "${each.value.address}/24"
               ]
             }
           ]
