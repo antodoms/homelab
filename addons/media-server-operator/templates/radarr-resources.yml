@@ -82,7 +82,6 @@ spec:
                 secretKeyRef:
                   name: arr-api-keys
                   key: RADARR_API_KEY
-                  optional: true
           image: "{{ .Values.radarr.container.image }}:{{ .Values.radarr.container.tag | default .Values.general.image_tag }}"
           imagePullPolicy: Always
           readinessProbe:
