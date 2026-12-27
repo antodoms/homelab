@@ -201,6 +201,59 @@ wait_volumes_safe_without() { # node
   done
 }
 
+# Before a node goes down: wait until every volume is fully rebuilt (Online),
+# so taking the node down costs redundancy, not a volume's second-last copy.
+# Rebuilds here run at a few MB/s, so the default wait is long
+# (VOLUME_WAIT_HOURS, default 8). Progress is printed every 5 minutes. If it
+# runs out, it lists what is still rebuilding and asks before going on with
+# only the "one healthy copy elsewhere" guarantee.
+wait_volumes_rebuilt_before() { # node
+  local node="$1" limit i=0 bad
+  limit=$(( ${VOLUME_WAIT_HOURS:-8} * 3600 ))
+  log "Waiting for all volumes to be fully rebuilt before $node goes down"
+  while :; do
+    bad="$(volumes_json | jq -r '.entries[] | select(.state.status != "Online")
+      | .spec.uuid[0:8] + " " + .state.status + " "
+        + ([.state.replica_topology // {} | to_entries[] | .value
+            | select((.["rebuild-progress"] // null) != null)
+            | "\(.node) \(.["rebuild-progress"])%"] | join(", "))')"
+    [ -z "$bad" ] && { ok "all volumes Online (fully rebuilt)"; return 0; }
+    if [ $((i % 300)) -eq 0 ]; then
+      info "$(date +%H:%M) still rebuilding:"
+      printf '%s\n' "$bad" | sed 's/^/      /' >&2
+    fi
+    i=$((i+30))
+    if [ "$i" -ge "$limit" ]; then
+      confirm "Volumes above are still not fully rebuilt after ${VOLUME_WAIT_HOURS:-8}h. Take $node down anyway? Those volumes then run on one fewer copy until they rebuild (a volume with no healthy copy elsewhere still blocks below)."
+      return 0
+    fi
+    sleep 30
+  done
+}
+
+# Can the other pools hold the copies that live on $1's pool? Each volume
+# that loses a copy on $1 needs a new one on a pool that doesn't have one yet.
+check_pool_room_without() { # node
+  local node="$1" pools short
+  mayastor_api
+  pools="$(curl -sf "$MS_API/pools")"
+  short="$(volumes_json | jq -r --arg n "$node" --argjson pools "$pools" '
+    [$pools[] | select(.state.node != $n) | {id: .id, free: (.state.capacity - .state.used)}] as $p
+    | [.entries[] | select([.state.replica_topology // {} | to_entries[] | .value.node] | index($n))] as $vols
+    | $p[] | . as $pool
+    | ([$vols[] | select([.state.replica_topology // {} | to_entries[] | .value.pool] | index($pool.id) | not)
+        | select(.spec.num_replicas > ([.state.replica_topology // {} | to_entries[] | select(.value.node != $n)] | length))
+        | .spec.size] | add // 0) as $need
+    | select($need > $pool.free)
+    | "\($pool.id): needs \($need/1073741824|floor) GiB, has \($pool.free/1073741824|floor) GiB free"')"
+  if [ -n "$short" ]; then
+    info "$short"
+    confirm "Not every volume can get its copies back without $node (above); some stay Degraded. Go on anyway?"
+  else
+    ok "the other pools have room for the copies on $node"
+  fi
+}
+
 wait_volumes_online() { # optional timeout
   local t="${1:-1800}" i=0 bad
   while :; do
@@ -424,6 +477,8 @@ drain() { # node
 retire_worker() { # node ip host vmid tf_vm_addr
   local node="$1" ip="$2" host="$3" vmid="$4"
   log "Retire $node ($ip, VM $vmid on $host)"
+  check_pool_room_without "$node"
+  wait_volumes_rebuilt_before "$node"
   wait_volumes_safe_without "$node"
   confirm "Drain and power off $node? Its Mayastor pool goes away with it."
   drain "$node"
@@ -456,6 +511,7 @@ promote() { # node ip host vmid cpu_args...
   log "Promote $node ($ip, VM $vmid on $host)"
   pod="$(openebs_etcd_pod_on "$node")"
   [ -z "$pod" ] || [ "$(ms_etcd_started "$node")" = "3" ] || die "Mayastor etcd does not have 3 started members"
+  wait_volumes_rebuilt_before "$node"
   wait_volumes_safe_without "$node"
   drain "$node"
   openebs_etcd_remove_member_on "$node" "$pod"
@@ -494,6 +550,7 @@ retire_master() { # node ip host vmid tf_vm_addr
 # Final memory needs the old VMs off first. One restart.
 resize_memory() { # node ip host vmid mem_mib
   log "Give $1 its final memory (${5} MiB)"
+  wait_volumes_rebuilt_before "$1"
   wait_volumes_safe_without "$1"
   talos_poweroff "$2" "$3" "$4"
   vm_set "$3" "$4" --memory "$5"
