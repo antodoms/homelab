@@ -32,7 +32,7 @@ is retired.
 ## Scripted path for the rest (scripts/consolidate)
 
 worker-06 was promoted by hand (section below). The rest runs as one script per
-server, from the repo root on `main`, on a machine with `kubectl`, `talosctl`,
+server, on `main`, from a folder where `kubectl` works (e.g. `proxmox-talos`, as `../scripts/consolidate/...`), on a machine with `kubectl`, `talosctl`,
 `terraform`, `jq` and SSH as root to a Proxmox node (`PVE_SSH`, default
 `root@10.27.27.15`; `pvesh` there reaches every host):
 

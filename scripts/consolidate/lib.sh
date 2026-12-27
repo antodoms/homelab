@@ -13,6 +13,8 @@ PVE_SSH="${PVE_SSH:-root@10.27.27.15}"
 # Talos API endpoint used for talosctl; must be a control plane node that stays
 # up for the whole phase. Each phase script sets it.
 TALOS_EP="${TALOS_EP:-10.30.0.26}"
+# Same as the Makefile's ACCOUNT default (config/vars/homelab.json).
+export TF_VAR_account="${TF_VAR_account:-homelab}"
 
 # All messages go to stderr so functions can return values on stdout.
 log()  { printf '\n\033[1;34m==> %s\033[0m\n' "$*" >&2; }
@@ -360,6 +362,9 @@ retire_worker() { # node ip host vmid tf_vm_addr tf_apply_addr
 
 preflight() { # expected k8s etcd members
   need kubectl talosctl terraform jq ssh curl
+  kubectl get --raw /readyz --request-timeout=15s >/dev/null 2>&1 \
+    || die "kubectl can't reach the cluster from $(pwd). Run the script from the folder where kubectl works (e.g. cd proxmox-talos && ../scripts/consolidate/<script>)"
+  ok "kubectl reaches the cluster"
   check_pve
   setup_talosconfig
   check_nodes_ready
