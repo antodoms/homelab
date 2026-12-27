@@ -640,10 +640,6 @@ configarr:
             - name: Sonarr
               type: Sonarr
               sync_level: fullSync
-              # The tag also makes the first run rewrite the link, which is
-              # how the Terraform-generated API key reaches Prowlarr.
-              tags:
-                - configarr
               fields:
                 prowlarrUrl: http://prowlarr:9696/prowlarr
                 baseUrl: http://sonarr:8989/sonarr
@@ -651,10 +647,6 @@ configarr:
             - name: Radarr
               type: Radarr
               sync_level: fullSync
-              # The tag also makes the first run rewrite the link, which is
-              # how the Terraform-generated API key reaches Prowlarr.
-              tags:
-                - configarr
               fields:
                 prowlarrUrl: http://prowlarr:9696/prowlarr
                 baseUrl: http://radarr:7878/radarr

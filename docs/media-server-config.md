@@ -48,14 +48,20 @@ keeps it in the S3 state, so `terraform apply` recreates the same Secret.
 
 1. `terraform apply` in `proxmox-talos` (creates `arr-api-keys`), then
    merge. ArgoCD restarts Sonarr, Radarr and SABnzbd with the new keys.
+   The other order works too: until the Secret exists the apps keep their
+   old keys and the Configarr job fails to start; Reloader restarts the
+   apps once Terraform creates it.
 2. The new keys break the old links between the apps until Configarr's
    first run (within the hour; to run it now:
    `kubectl -n media-server-operator create job --from=cronjob/configarr configarr-now`).
    That run:
    - updates the SABnzbd key in Sonarr's and Radarr's download clients
      (`update_password_on_test_fail` sees the old key rejected);
-   - rewrites Prowlarr's Sonarr and Radarr app links with the new keys
-     (the `configarr` tag forces an update, since Prowlarr masks keys);
+   - can't fix the API key in Prowlarr's existing Sonarr and Radarr app
+     links: Prowlarr hides stored keys, so Configarr can't tell they're
+     stale. Do this once: Prowlarr > Settings > Apps > Sonarr (then
+     Radarr) > paste the new key > Test > Save. Links that Configarr
+     creates itself (fresh Prowlarr) get the right key.
    - Prowlarr's own key doesn't change, so indexers and MediaFusion keep
      working.
 3. Check the job log
@@ -63,7 +69,9 @@ keeps it in the S3 state, so `terraform apply` recreates the same Secret.
    added a second download client or Prowlarr app, your existing one has
    a different name: delete the old one in the app (or rename the entry in
    `configarr.config`).
-4. Anything outside the cluster that uses the old Sonarr, Radarr or
+4. Remove the leftover old SABnzbd client in Sonarr/Radarr if step 3
+   showed a duplicate; otherwise it keeps failing with the old key.
+5. Anything outside the cluster that uses the old Sonarr, Radarr or
    SABnzbd key (phone apps, Overseerr and similar) needs the new key once.
 
 ## Restoring Sonarr after losing its volume
@@ -75,6 +83,25 @@ keeps it in the S3 state, so `terraform apply` recreates the same Secret.
    Backup > Restore Backup and pick the newest zip from
    `config/backups/sonarr` on the NAS (or upload it from your computer).
    Sonarr restarts with the restored database.
+
+## Edge cases
+
+- **Root folders**: Configarr removes any Sonarr/Radarr root folder other
+  than `/tv` and `/movies` (the folder entry, not files). Add any extra
+  ones to `configarr.config` first.
+- **Restoring a Sonarr backup**: the old API key inside it is ignored,
+  because the env var overrides `config.xml`. Configarr re-fixes the
+  SABnzbd key in its download clients on the next run.
+- **Terraform state lost**: new keys are generated, so the one-time
+  Prowlarr step above repeats, and MediaFusion's `SECRET_KEY` changes,
+  which breaks every installed Stremio addon URL. Keep versioning on the
+  state bucket.
+- **NAS down**: Radarr, Prowlarr, SABnzbd and Transmission keep their
+  config on NFS and won't start; Sonarr starts but can't reach `/tv` or
+  `/backups`.
+- **Sonarr host settings**: Sonarr 4.0.20+ rejects the backup policy
+  write unless authentication is enabled or `allowedHosts` is set. If
+  the Configarr log shows that, set one of them.
 
 ## Not covered yet
 
