@@ -151,13 +151,15 @@ wazuh:
     # the ConfigMap into the security index) is a Helm post-install hook,
     # which ArgoCD runs as PostSync, i.e. only once every resource is
     # Healthy. A login change that breaks the dashboard therefore can never
-    # be fixed through Git. Run it in the Sync phase instead, one wave after
-    # the ConfigMap, so every sync reapplies the Git security config. It
-    # retries (backoffLimit 6) while the indexer is still starting.
+    # be fixed through Git. Run it in the Sync phase instead, so every sync
+    # reapplies the Git security config. Keep it in wave 0 with everything
+    # else: a later wave waits for wave 0 (incl. the dashboard) to be Healthy,
+    # which deadlocks the same way. Within a wave ArgoCD applies ConfigMaps
+    # before Jobs, so the Job mounts the new config; it retries
+    # (backoffLimit 6) while the indexer is still starting.
     job:
       annotations:
         argocd.argoproj.io/hook: Sync
-        argocd.argoproj.io/sync-wave: "1"
         argocd.argoproj.io/hook-delete-policy: BeforeHookCreation,HookSucceeded
     env:
       OPENSEARCH_JAVA_OPTS: "-Xms1g -Xmx1g -Dlog4j2.formatMsgNoLookups=true"
