@@ -37,6 +37,14 @@ argo-cd:
               services:
                 - url: http://argocd-metrics-server:9003
     
+    # RBAC policy.csv / policy.default live in config/secrets/homelab.enc.yaml
+    # and bind Zoho users by email. The chart's default scopes are [groups],
+    # so the email claim was never checked and Zoho logins fell through to
+    # policy.default (readonly): e.g. "Unable to terminate operation:
+    # permission denied". Zoho personal accounts have no groups claim.
+    rbac:
+      scopes: "[groups, email]"
+
     params:
       server.insecure: true
       server.enable.proxy.extension: "true"
