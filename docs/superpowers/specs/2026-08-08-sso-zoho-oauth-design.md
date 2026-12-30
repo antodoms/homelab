@@ -9,14 +9,14 @@ Single sign-on for Grafana and ArgoCD using one Zoho OAuth app. Each app handles
 
 ## Architecture
 
-```
-Browser
-  │
-  ├──▶ grafana.homelab.home ──▶ Grafana (Generic OAuth → Zoho)
-  │                              role_attribute_path maps email → GrafanaAdmin / Viewer
-  │
-  └──▶ argocd.homelab.home  ──▶ ArgoCD (Dex → Zoho OIDC)
-                                 policy.csv maps email → role:admin / role:readonly
+```mermaid
+flowchart LR
+  browser["Browser"] --> g["grafana.homelab.home"]
+  browser --> a["argocd.homelab.home"]
+  g --> grafana["Grafana<br/>Generic OAuth to Zoho<br/>role_attribute_path maps email<br/>to GrafanaAdmin / Viewer"]
+  a --> argocd["ArgoCD<br/>Dex to Zoho OIDC<br/>policy.csv maps email<br/>to role:admin / role:readonly"]
+  grafana --> zoho["Zoho OAuth app"]
+  argocd --> zoho
 ```
 
 One Zoho OAuth app, two redirect URIs registered on it. No separate auth proxy needed.

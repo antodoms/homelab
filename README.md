@@ -5,50 +5,52 @@ with Terraform and deployed by ArgoCD.
 
 ## Architecture
 
+```mermaid
+flowchart TB
+  subgraph cluster["Kubernetes cluster: Talos v1.9.2, Kubernetes v1.32.0, *.homelab.home"]
+    direction TB
+    subgraph nodes["Nodes: each is control plane + workloads + Mayastor storage"]
+      direction LR
+      subgraph hpgpu["hp-gpu (Proxmox)"]
+        w00["talos-worker-00<br/>VM 300<br/>24 vCPU / 144 GB"]
+      end
+      subgraph za["hp-z-server-a (Proxmox)"]
+        w02["talos-worker-02<br/>VM 302<br/>16 vCPU / 72 GB<br/>RX 470 GPU"]
+      end
+      subgraph zb["hp-z-server-b (Proxmox)"]
+        w06["talos-worker-06<br/>VM 303<br/>16 vCPU / 48 GB"]
+      end
+    end
+    subgraph addons["Addons (ArgoCD Applications)"]
+      direction LR
+      net["Networking<br/>MetalLB<br/>Envoy Gateway"]
+      gitops["GitOps<br/>ArgoCD<br/>Image Updater<br/>Reloader"]
+      storage["Storage<br/>OpenEBS Mayastor<br/>NFS (NAS)"]
+      sec["Security<br/>Falco to Wazuh<br/>cert-manager<br/>trust-manager"]
+      obs["Observability<br/>Prometheus, Grafana,<br/>Alertmanager<br/>Loki + Alloy<br/>OpenTelemetry, VPA"]
+      ai["AI<br/>Ollama (GPU)<br/>LibreChat<br/>HolmesGPT"]
+      apps["Applications<br/>Media server (*arr apps)<br/>AdGuard<br/>Claude agent<br/>CloudNativePG operator"]
+    end
+  end
+  nodes -- run --> addons
+  nas[("ASUSTOR NAS<br/>media, backups")]
+  cluster -- NFS --- nas
 ```
-┌──────────────────────────────────────────────────────────────────────────────┐
-│                Kubernetes cluster (Talos v1.9.2 / Kubernetes v1.32.0)        │
-│                                                                              │
-│  ┌──────────────────────┐ ┌──────────────────────┐ ┌──────────────────────┐  │
-│  │ hp-gpu (Proxmox)     │ │ hp-z-server-a        │ │ hp-z-server-b        │  │
-│  │                      │ │ (Proxmox)            │ │ (Proxmox)            │  │
-│  │ ┌──────────────────┐ │ │ ┌──────────────────┐ │ │ ┌──────────────────┐ │  │
-│  │ │ talos-worker-00  │ │ │ │ talos-worker-02  │ │ │ │ talos-worker-06  │ │  │
-│  │ │ VM 300           │ │ │ │ VM 302           │ │ │ │ VM 303           │ │  │
-│  │ │ 24 vCPU / 144 GB │ │ │ │ 16 vCPU / 72 GB  │ │ │ │ 16 vCPU / 48 GB  │ │  │
-│  │ │ ctrl plane       │ │ │ │ ctrl plane       │ │ │ │ ctrl plane       │ │  │
-│  │ │ + storage        │ │ │ │ + storage        │ │ │ │ + storage        │ │  │
-│  │ └──────────────────┘ │ │ │ + RX 470 GPU     │ │ │ └──────────────────┘ │  │
-│  │                      │ │ └──────────────────┘ │ │                      │  │
-│  └──────────────────────┘ └──────────────────────┘ └──────────────────────┘  │
-│                                                                              │
-│  Every node runs etcd, the control plane, workloads and a Mayastor pool.    │
-│  Cluster VIP, LB range, gateway: in SOPS (network.*), not in Git.           │
-│  Domain: *.homelab.home                                                      │
-│                                                                              │
-│  ┌──────────────┐ ┌──────────────┐ ┌───────────────┐ ┌────────────────────┐  │
-│  │ Networking   │ │ GitOps       │ │ Storage       │ │ Security           │  │
-│  │ MetalLB      │ │ ArgoCD       │ │ OpenEBS       │ │ Falco ─> Wazuh     │  │
-│  │ Envoy Gateway│ │ Image Updater│ │  Mayastor     │ │ cert-manager       │  │
-│  │              │ │ Reloader     │ │ NFS (NAS)     │ │ trust-manager      │  │
-│  └──────────────┘ └──────────────┘ └───────────────┘ └────────────────────┘  │
-│  ┌──────────────────────┐ ┌───────────────┐ ┌──────────────────────────────┐  │
-│  │ Observability        │ │ AI            │ │ Applications                 │  │
-│  │ Prometheus, Grafana, │ │ Ollama (GPU)  │ │ Media server (*arr apps)     │  │
-│  │ Alertmanager         │ │ LibreChat     │ │ AdGuard                      │  │
-│  │ Loki + Alloy         │ │ HolmesGPT     │ │ Claude agent                 │  │
-│  │ OpenTelemetry, VPA   │ │               │ │ CloudNativePG operator       │  │
-│  └──────────────────────┘ └───────────────┘ └──────────────────────────────┘  │
-└──────────────────────────────────────────────────────────────────────────────┘
 
-  Infrastructure as code
-  ──────────────────────
-  Packer ─> Talos VM template ─> Terraform ─> Proxmox VMs ─> Talos config,
-            Talos images (Image Factory) and bootstrap ─> ArgoCD
+### Infrastructure as code
 
-  SOPS + AWS KMS ─> encrypted secrets ─> ArgoCD helm-secrets
-
-  git push ─> ArgoCD App of Apps (chart/) ─> one Application per addon ─> auto sync
+```mermaid
+flowchart LR
+  packer["Packer"] --> template["Talos VM template"]
+  template --> tf["Terraform<br/>(proxmox-talos/)"]
+  tf --> vms["Proxmox VMs"]
+  vms --> talos["Talos config, images<br/>(Image Factory) and bootstrap"]
+  talos --> argocd["ArgoCD"]
+  sops["SOPS + AWS KMS"] --> secrets["Encrypted secrets"]
+  secrets --> helmsecrets["ArgoCD helm-secrets"]
+  push["git push"] --> appofapps["App of Apps (chart/)"]
+  appofapps --> perapp["One Application per addon"]
+  perapp --> sync["Auto sync"]
 ```
 
 Hardware (CPUs, RAM, disks, free slots, PSUs) is documented in
@@ -191,19 +193,21 @@ homelab/
 
 ### Deployment flow
 
-```
-  Packer               Terraform (proxmox-talos/)            ArgoCD
-    │                          │                               │
-    ▼                          ▼                               ▼
- Build Talos         Provision VMs on the               Sync App of Apps
- VM template         3 Proxmox hosts                    from chart/
-                               │                               │
-                     Talos machine config +             One Application
-                     Image Factory schematic            per enabled addon
-                     per node (extensions)              in addons/
-                               │                               │
-                     Bootstrap cluster,                 Auto-heal and
-                     install ArgoCD via Helm            prune on drift
+```mermaid
+flowchart TB
+  subgraph p["Packer"]
+    p1["Build Talos VM template"]
+  end
+  subgraph t["Terraform (proxmox-talos/)"]
+    t1["Provision VMs on the 3 Proxmox hosts"] --> t2["Talos machine config + Image Factory<br/>schematic per node (extensions)"]
+    t2 --> t3["Bootstrap cluster,<br/>install ArgoCD via Helm"]
+  end
+  subgraph a["ArgoCD"]
+    a1["Sync App of Apps from chart/"] --> a2["One Application per<br/>enabled addon in addons/"]
+    a2 --> a3["Auto-heal and prune on drift"]
+  end
+  p1 --> t1
+  t3 --> a1
 ```
 
 ### Changing nodes
@@ -231,18 +235,15 @@ config. That is expected.
 
 ### Security pipeline
 
-```
-  Kernel syscalls
-        │ eBPF
-        ▼
-  ┌──────────┐   alerts   ┌───────────────┐   syslog 514/tcp   ┌───────────────┐
-  │  Falco   │ ─────────> │ Falcosidekick │ ─────────────────> │ Wazuh manager │
-  │ DaemonSet│            └──────┬────────┘                    └──────┬────────┘
-  └──────────┘                   │                                    │
-                                 ▼                                    ▼
-                           Alertmanager                        Wazuh indexer ──> Wazuh dashboard
-                           (Telegram)                                 │          wazuh.homelab.home
-                                                                      └──> Grafana "Wazuh" datasource
+```mermaid
+flowchart LR
+  kernel["Kernel syscalls"] -- eBPF --> falco["Falco<br/>DaemonSet"]
+  falco -- alerts --> sidekick["Falcosidekick"]
+  sidekick -- "syslog 514/tcp" --> manager["Wazuh manager"]
+  sidekick --> am["Alertmanager<br/>(Telegram)"]
+  manager --> indexer["Wazuh indexer"]
+  indexer --> dashboard["Wazuh dashboard<br/>wazuh.homelab.home"]
+  indexer --> grafana["Grafana<br/>Wazuh datasource"]
 ```
 
 ## Secrets Management
