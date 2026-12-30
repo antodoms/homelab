@@ -86,7 +86,7 @@ A fully GitOps-managed Kubernetes homelab running on Proxmox with Talos Linux, p
 |-----------|---------|-------------|
 | OpenEBS Mayastor | 4.1.1 | Replicated block storage across workers |
 | Docker Registry | 2.2.3 | Private container image registry |
-| NFS | - | Synology NAS for media storage |
+| NFS | - | ASUSTOR NAS for media storage |
 
 ### Security
 
@@ -110,7 +110,7 @@ A fully GitOps-managed Kubernetes homelab running on Proxmox with Talos Linux, p
 | Component | Version | Description |
 |-----------|---------|-------------|
 | CloudNativePG | 0.27.1 | PostgreSQL operator |
-| Media Server Operator | - | Media library management |
+| Media Server Operator | - | Media library management, including Plex ([docs](docs/plex.md)) |
 | AdGuard | v0.107.28 | DNS-level ad blocking |
 | Homebridge | - | Apple HomeKit bridge |
 | Claude Agent | - | In-cluster Claude Code Remote Control server, read-only cluster access ([docs](docs/claude-agent.md)) |
