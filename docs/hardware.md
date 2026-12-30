@@ -179,7 +179,7 @@ That leaves slot 1 (x1) as the only free PCIe slot for anything else.
 flowchart LR
   router["Router: pfSense on a mini PC<br/>Celeron N5105, 1 WAN + 4 LAN<br/>~1 Gbit/s internet"]
   nas["ASUSTOR AS1104T NAS<br/>2.5GbE port, runs at 1 Gbit here"]
-  managed["Managed switch<br/>Netgear GS316EPP? [guess]<br/>16x 1GbE PoE+, 1x SFP (1G)"]
+  managed["Managed switch<br/>Netgear GS316EPP (inferred)<br/>16x 1GbE PoE+, 1x SFP (1G)"]
   ap1["UniFi AP 1<br/>1 Gbit link"]
   ap2["UniFi AP 2<br/>100 Mbit link (was 1 Gbit)"]
   nvr["Camera recorder (NVR)"]
@@ -191,8 +191,8 @@ flowchart LR
 
   router --- managed
   nas -- "1 Gbit" --- managed
-  ap1 -. "1 Gbit, switch [unknown]" .- managed
-  ap2 -. "100 Mbit, switch [unknown]" .- managed
+  ap1 -- "1 Gbit + PoE" --- managed
+  ap2 -- "100 Mbit + PoE" --- managed
   nvr --- managed
   alarm --- managed
   managed -- "~10 m cable, 1 Gbit" --- unmanaged
@@ -201,8 +201,7 @@ flowchart LR
   unmanaged -- "1 Gbit" --- zb
 ```
 
-Where the router and the two access points plug in is [unknown]; the
-diagram assumes the managed switch.
+Where the router plugs in is [unknown]; the diagram assumes the managed switch.
 
 The key limit: **the NAS and all three servers share the single 1 Gbit
 cable between the two switches**. Anything the servers read from or write to
@@ -216,8 +215,7 @@ Moving app data to local disks (see
   at 100 Mbit although it used to link at 1 Gbit. A link that drops to
   100 Mbit almost always means a bad cable, plug or wall jack (only 2 of
   the 4 pairs work): re-terminate or swap the cable first [guess].
-- Which switch port each uses [unknown]. They can be powered by the
-  GS316EPP's PoE+ ports.
+- Both plug into the Netgear GS316EPP, which powers them over PoE [read, from Anto].
 
 ### Router
 
@@ -231,11 +229,11 @@ Moving app data to local disks (see
 
 | | Managed switch | Unmanaged switch |
 |---|---|---|
-| Model | Netgear GS316EPP [read, from Anto]; that it is the managed one is [guess] | [unknown] |
+| Model | Netgear GS316EPP [read, from Anto]; that it is the one by the NAS is inferred (it powers the APs) | [unknown] |
 | Ports | 16x 1GbE RJ-45, all PoE+ (231 W budget), 1x SFP [spec] | [unknown] |
 | Fast uplink | **No SFP+**: the SFP port is 1 Gbit only [spec] | [unknown] |
 | Management | Netgear "Easy Smart" (web UI: VLANs, LAG, QoS, port stats) [spec] | none |
-| What plugs in | NAS, uplink to the unmanaged switch, camera recorder (NVR), alarm system [read, from Anto]; likely the router and access points [guess] | the 3 servers [read] |
+| What plugs in | NAS, uplink to the unmanaged switch, camera recorder (NVR), alarm system [read, from Anto]; both UniFi APs with PoE [read, from Anto]; likely the router [guess] | the 3 servers [read] |
 
 Netgear's GS316EPP page: <https://www.netgear.com/business/wired/switches/easy-smart/gs316epp/>
 
