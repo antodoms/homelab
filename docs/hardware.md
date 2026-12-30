@@ -177,7 +177,7 @@ That leaves slot 1 (x1) as the only free PCIe slot for anything else.
 
 ```mermaid
 flowchart LR
-  router["Router: pfSense on a mini PC<br/>Celeron N5105, 4 cores"]
+  router["Router: pfSense on a mini PC<br/>Celeron N5105, 1 WAN + 4 LAN<br/>~1 Gbit/s internet"]
   nas["ASUSTOR AS1104T NAS<br/>2.5GbE port, runs at 1 Gbit here"]
   managed["Managed switch<br/>Netgear GS316EPP? [guess]<br/>16x 1GbE PoE+, 1x SFP (1G)"]
   ap["UniFi AP<br/>links at 100 Mbit"]
@@ -206,8 +206,10 @@ Moving app data to local disks (see
 ### Router
 
 - Mini PC running pfSense: Intel Celeron N5105, 4 cores, AES-NI [read, from Anto].
-- Network ports (count and speed) and which switch it plugs into [unknown].
-  Most N5105 router boxes have 2.5GbE Intel i225/i226 ports [guess].
+- 5 network ports: 1 WAN + 4 LAN [read, from Anto]. Port speed [unknown];
+  most N5105 router boxes have 2.5GbE Intel i225/i226 ports [guess]. Which
+  switch the LAN side plugs into [unknown].
+- Internet: about 1 Gbit/s measured [read, from Anto].
 
 ### Switches
 
