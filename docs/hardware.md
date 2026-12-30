@@ -148,7 +148,7 @@ That leaves slot 1 (x1) as the only free PCIe slot for anything else.
   Two more 16 GB 2133+ RDIMMs gives 128 GB. RAM runs at 2133 MT/s while
   these sticks are in.
 - GPU: Sapphire RX 470 8 GB in slot 2, passed through to VM 302
-  (talos-worker-02) for Ollama [read]. It has a 6-pin plug, so this box most
+  (talos-worker-02) for llama.cpp [read]. It has a 6-pin plug, so this box most
   likely has the 700 W PSU [guess].
 - Boot: 2x PM981 256 GB NVMe in slots 4 and 5; 4 GB of 236 GB used [read].
 - Data: `storage` mirror of 2x Seagate ST1000NM0011 (1 TB enterprise SATA)

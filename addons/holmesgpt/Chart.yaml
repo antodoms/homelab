@@ -1,6 +1,6 @@
 apiVersion: v2
 name: holmesgpt
-description: HolmesGPT AI troubleshooting agent backed by an in-cluster llama.cpp model
+description: HolmesGPT AI troubleshooting agent backed by the shared in-cluster llama.cpp server (addons/llama-cpp)
 
 type: application
 
