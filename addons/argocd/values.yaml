@@ -97,6 +97,12 @@ argo-cd:
           meta.helm.sh/release-namespace: argocd
 
   controller:
+    # Sized from real use (idle ~64m / 490Mi, 7-day peak ~708m / 743Mi), so
+    # the scheduler and the descheduler count the application controller.
+    resources:
+      requests:
+        cpu: 100m
+        memory: 768Mi
     metrics:
       enabled: true
       service:

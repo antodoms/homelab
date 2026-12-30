@@ -1,0 +1,101 @@
+# Kubernetes never moves a running pod by itself. When a node goes down its pods
+# land on the others, and they stay there after it comes back. The descheduler
+# evicts a few pods from busy nodes; the normal scheduler then places them
+# again, on the emptiest node that fits. See docs/descheduler.md.
+descheduler:
+  # Long-running Deployment that checks every 10 minutes (instead of a CronJob
+  # pod every 2 minutes).
+  kind: Deployment
+  deschedulingInterval: 10m
+
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+
+  deschedulerPolicy:
+    # Keep each run small, so a node that comes back fills up over ~an hour
+    # instead of all at once.
+    maxNoOfPodsToEvictPerNode: 3
+    maxNoOfPodsToEvictPerNamespace: 2
+    maxNoOfPodsToEvictTotal: 5
+
+    profiles:
+    - name: default
+      pluginConfig:
+      - name: DefaultEvictor
+        args:
+          # Never touch pods with a PersistentVolumeClaim: Mayastor and hostpath
+          # volumes, databases (LibreChat mongo, Wazuh indexer, Loki,
+          # Prometheus) and media app configs stay where they are. This also
+          # keeps it away from volumes still rebuilding after a node returns.
+          ignorePvcPods: true
+          # emptyDir is scratch space that is lost on any restart anyway.
+          evictLocalStoragePods: true
+          evictDaemonSetPods: false
+          evictSystemCriticalPods: false
+          # Only evict a pod if another node can actually take it.
+          nodeFit: true
+          # A pod that was just (re)started is left alone for an hour, so the
+          # same pod can't bounce between nodes.
+          minPodAge: 1h
+
+      # Spread replicas of the same Deployment/StatefulSet over different nodes.
+      - name: RemoveDuplicates
+        args:
+          namespaces:
+            exclude: &protected
+            - kube-system
+            - openebs
+            - llama-cpp      # pinned to the RX 470 on talos-worker-02
+            - wazuh
+            - logging
+            - envoy-gateway-system  # front door for every web app
+            - ingress-nginx
+            - metallb-system
+
+      - name: RemovePodsViolatingTopologySpreadConstraint
+        args:
+          constraints:
+          - DoNotSchedule
+          namespaces:
+            exclude: *protected
+
+      # Balance by resource *requests* and pod count, the numbers the scheduler
+      # itself uses, so the two never fight (balancing on live usage would let
+      # the scheduler put an evicted pod straight back). Deviation mode
+      # compares each node with the cluster average, in percent of that node's
+      # own size, which suits nodes of different sizes: a node more than 10
+      # points above the average on CPU, memory or pods gives pods to nodes
+      # that are more than 10 points below the average on all three.
+      # Pod count matters here because many pods have no requests at all.
+      - name: LowNodeUtilization
+        args:
+          useDeviationThresholds: true
+          thresholds:
+            cpu: 10
+            memory: 10
+            pods: 10
+          targetThresholds:
+            cpu: 10
+            memory: 10
+            pods: 10
+          evictableNamespaces:
+            exclude: *protected
+
+      - name: RemovePodsViolatingNodeAffinity
+        args:
+          nodeAffinityType:
+          - requiredDuringSchedulingIgnoredDuringExecution
+
+      plugins:
+        balance:
+          enabled:
+          - RemoveDuplicates
+          - RemovePodsViolatingTopologySpreadConstraint
+          - LowNodeUtilization
+        deschedule:
+          enabled:
+          - RemovePodsViolatingNodeAffinity

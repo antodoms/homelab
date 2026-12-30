@@ -100,3 +100,9 @@ alloy:
             url = "http://loki.logging.svc:3100/loki/api/v1/push"
           }
         }
+    # Sized from real use (7-day peak ~30m CPU / 231Mi), so the scheduler and
+    # the descheduler count this pod.
+    resources:
+      requests:
+        cpu: 25m
+        memory: 256Mi
