@@ -150,6 +150,12 @@ librechat:
   enable: true
   createNamespace: true
 
+# Homebridge - HomeKit bridge with the node's network (mDNS). Waits for the old
+# LXC's data before it starts: see docs/homebridge.md
+homebridge:
+  enable: true
+  createNamespace: true
+
 # Logging - cluster-wide Loki + Alloy, queried from Grafana
 logging:
   enable: true
