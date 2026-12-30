@@ -2,9 +2,13 @@ wazuh:
   # Wazuh Manager
   wazuh:
     master:
-      # Certs are mounted with subPath and only read at startup; restart on renewal
+      # Certs are mounted with subPath and only read at startup; restart on renewal.
+      # Credentials are env vars, also only read at startup: indexer-cred
+      # (filebeat's admin login), wazuh-api-cred (the entrypoint sets the
+      # wazuh-wui API password from it on every start) and wazuh-authd-pass.
+      # Passwords come from SOPS (docs/wazuh.md); a change restarts the manager.
       annotations:
-        secret.reloader.stakater.com/reload: "filebeat-tls"
+        secret.reloader.stakater.com/reload: "filebeat-tls,indexer-cred,wazuh-api-cred,wazuh-authd-pass"
       resources:
         limits:
           cpu: "1"
@@ -192,6 +196,8 @@ wazuh:
       # (kibanaro/logstash/readall ship with publicly known passwords and
       # basicAuth login is enabled), plus a read-only "grafana" user whose
       # bcrypt hash comes from SOPS (wazuh.indexer.grafanaReader.passwordHash).
+      # The admin and kibanaserver hashes come from SOPS too
+      # (indexer.cred / dashboard.cred, set by `make wazuh-passwords`).
       # It gets read access through the readall users: ["*"] mapping below.
       internalUsers: |-
         ---
@@ -352,8 +358,11 @@ wazuh:
   # Wazuh Dashboard (OpenSearch Dashboards)
   dashboard:
     replicas: 1
+    # Restart on cert renewal and on a password change (docs/wazuh.md): the
+    # kibanaserver login (dashboard-cred) and the API login (wazuh-api-cred)
+    # are env vars read at startup.
     annotations:
-      secret.reloader.stakater.com/reload: "dashboard-tls"
+      secret.reloader.stakater.com/reload: "dashboard-tls,dashboard-cred,indexer-cred,wazuh-api-cred"
     resources:
       limits:
         cpu: "1"
