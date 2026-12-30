@@ -5,7 +5,10 @@ metadata:
   namespace: metallb-system
 spec:
   addresses:
-  - 10.30.0.101-10.30.0.120
+  # Placeholder (documentation range). chart/templates/metallb.yaml replaces
+  # it with metallb.addressPool, which Terraform sets from
+  # network.cluster_lb_ip_range in the SOPS file.
+  - 192.0.2.0/24
   autoAssign: true
 ---
 apiVersion: metallb.io/v1beta1

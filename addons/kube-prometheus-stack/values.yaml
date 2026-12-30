@@ -51,11 +51,45 @@ kube-prometheus-stack:
             resources:
               requests:
                 storage: 30Gi
+      # Proxmox hosts (outside k8s): node_exporter (ZFS pool state, host metrics)
+      # and smartctl_exporter (per-disk SMART), installed on each host by
+      # scripts/proxmox-monitoring/install-exporters.sh. See
+      # docs/proxmox-disk-monitoring.md. Alerts: additionalPrometheusRulesMap
+      # below; dashboard: templates/proxmox-disks-dashboard.yaml.
+      # Host addresses are kept out of Git: they come from the SOPS file as
+      # kube-prometheus-stack.proxmoxHosts (map of host name -> address). The
+      # chart runs this string through tpl.
+      additionalScrapeConfigs: |
+        {{- $hosts := .Values.proxmoxHosts | default dict }}
+        {{- if $hosts }}
+        {{- range $job, $port := dict "proxmox-node" "9100" "proxmox-smartctl" "9633" }}
+        - job_name: {{ $job }}
+          scrape_interval: {{ if eq $job "proxmox-smartctl" }}120s{{ else }}60s{{ end }}
+          scrape_timeout: {{ if eq $job "proxmox-smartctl" }}60s{{ else }}30s{{ end }}
+          static_configs:
+          {{- range $name, $addr := $hosts }}
+            - targets: [{{ printf "%s:%s" $addr $port | quote }}]
+              labels: {host: {{ $name | quote }}}
+          {{- end }}
+        {{- end }}
+        {{- else }}
+        []
+        {{- end }}
 
   alertmanager:
     config:
+      # The Telegram receiver and route.receiver come from SOPS
+      # (config/secrets/homelab.enc.yaml). A child route below that names no
+      # receiver inherits route.receiver, so it goes to Telegram.
+      #
+      # Policy: Telegram gets causes, not symptoms. Only critical alerts and
+      # an allowlist of warnings that need someone to act (crashloops, nodes
+      # down, disks failing or full, certs expiring, Falco Error+) notify.
+      # Everything else (CPU/memory/IO usage, throttling, replica mismatches,
+      # rollout lag, ...) goes to "null": still visible in the Alertmanager UI
+      # and Grafana, just no message. To get messages for another warning, add
+      # its alertname to the allowlist route.
       route:
-        # No notification channel yet; alerts are visible in the Alertmanager UI
         receiver: "null"
         group_by: [alertname, namespace, severity]
         group_wait: 30s
@@ -63,24 +97,142 @@ kube-prometheus-stack:
         repeat_interval: 4h
         routes:
           - matchers:
-              - severity = "info"
+              - severity =~ "info|information|none"
             receiver: "null"
           - matchers:
               - alertname = "Watchdog"
             receiver: "null"
-          # Mayastor's io-engine busy-polls its pinned cores, so it always
-          # runs at its CPU limit; throttling there is expected, not actionable.
+          # Throttling is a symptom (a CPU limit doing its job); Mayastor's
+          # io-engine busy-polls and is always at its limit.
           - matchers:
               - alertname = "CPUThrottlingHigh"
-              - namespace = "openebs"
-              - container = "io-engine"
             receiver: "null"
+          # Falco: only Error and above notify; Warning stays in Loki/Wazuh.
+          - matchers:
+              - source = "falco"
+              - priority !~ "(?i)error|critical|alert|emergency"
+            receiver: "null"
+          - matchers:
+              - source = "falco"
+          - matchers:
+              - severity = "critical"
+          # Warnings that point at a cause and need action. Reminded daily.
+          - matchers:
+              - severity = "warning"
+              - alertname =~ "KubePodCrashLooping|KubeContainerWaiting|KubeJobFailed|KubeNodeNotReady|KubeNodeUnreachable|KubeNodePressure|KubeNodeEviction|KubeNodeReadinessFlapping|KubePersistentVolumeFillingUp|KubePersistentVolumeInodesFillingUp|KubePersistentVolumeErrors|NodeFilesystemAlmostOutOfSpace|NodeFilesystemAlmostOutOfFiles|NodeRAIDDegraded|NodeRAIDDiskFailure|NodeClockNotSynchronising|KubeClientCertificateExpiration|KubeletClientCertificateExpiration|KubeletServerCertificateExpiration|KubeletClientCertificateRenewalErrors|KubeletServerCertificateRenewalErrors|Proxmox.+"
+            repeat_interval: 24h
+          # Everything else: no message.
+          - receiver: "null"
       receivers:
         - name: "null"
       inhibit_rules:
         - source_matchers: [severity = "critical"]
           target_matchers: [severity = "warning"]
           equal: [alertname, namespace]
+
+  # Filled from config/secrets/homelab.enc.yaml (see docs/proxmox-disk-monitoring.md).
+  proxmoxHosts: {}
+
+  # Disk / ZFS health of the Proxmox hosts (see additionalScrapeConfigs).
+  # warning/critical go to Telegram via the SOPS Alertmanager config.
+  additionalPrometheusRulesMap:
+    proxmox-disks:
+      groups:
+        - name: proxmox-disks
+          rules:
+            - alert: ProxmoxZpoolNotOnline
+              expr: node_zfs_zpool_state{job="proxmox-node", state!="online"} == 1
+              for: 5m
+              labels:
+                severity: critical
+              annotations:
+                summary: "ZFS pool {{ $labels.zpool }} on {{ $labels.host }} is {{ $labels.state }}"
+                description: >-
+                  A disk in the {{ $labels.zpool }} mirror is missing or failing, so the
+                  pool has no redundancy left. Check `zpool status {{ $labels.zpool }}`
+                  on {{ $labels.host }} and replace the disk (docs/proxmox-disk-monitoring.md).
+            - alert: ProxmoxDiskDisappeared
+              # Fewer disks than the host had at any point in the last 7 days.
+              expr: >-
+                count by (host) (smartctl_device{job="proxmox-smartctl"})
+                < max_over_time(count by (host) (smartctl_device{job="proxmox-smartctl"})[7d:1h])
+              for: 15m
+              labels:
+                severity: critical
+              annotations:
+                summary: "{{ $labels.host }} sees fewer disks than it did this week"
+                description: >-
+                  A disk dropped off the bus on {{ $labels.host }} ({{ $value }} visible now).
+                  Check cabling/power and `lsblk`, `zpool status`, `dmesg | grep -i ata`.
+            - alert: ProxmoxDiskSmartFailed
+              expr: smartctl_device_smart_status{job="proxmox-smartctl"} == 0
+              for: 10m
+              labels:
+                severity: critical
+              annotations:
+                summary: "SMART health FAILED for {{ $labels.device }} on {{ $labels.host }}"
+                description: "The drive reports it is failing. Replace it."
+            - alert: ProxmoxDiskBadSectors
+              expr: >-
+                smartctl_device_attribute{job="proxmox-smartctl", attribute_value_type="raw",
+                  attribute_name=~"Reallocated_Sector_Ct|Current_Pending_Sector|Offline_Uncorrectable|Reported_Uncorrect"} > 0
+              for: 30m
+              labels:
+                severity: warning
+              annotations:
+                summary: "{{ $labels.device }} on {{ $labels.host }}: {{ $labels.attribute_name }} = {{ $value }}"
+                description: "The drive has started remapping or failing to read sectors. Plan a replacement."
+            - alert: ProxmoxDiskGrownDefects
+              expr: increase(smartctl_scsi_grown_defect_list{job="proxmox-smartctl"}[1d]) > 0
+              labels:
+                severity: warning
+              annotations:
+                summary: "SAS disk {{ $labels.device }} on {{ $labels.host }} grew new defects"
+                description: "The grown defect list increased in the last day. Plan a replacement."
+            - alert: ProxmoxNvmeUnhealthy
+              expr: >-
+                smartctl_device_critical_warning{job="proxmox-smartctl"} > 0
+                or increase(smartctl_device_media_errors{job="proxmox-smartctl"}[1d]) > 0
+              for: 10m
+              labels:
+                severity: critical
+              annotations:
+                summary: "NVMe {{ $labels.device }} on {{ $labels.host }} reports errors"
+                description: "Critical warning flag or new media errors. Check `smartctl -a {{ $labels.device }}`."
+            - alert: ProxmoxDiskWearHigh
+              expr: smartctl_device_percentage_used{job="proxmox-smartctl"} >= 80
+              for: 1h
+              labels:
+                severity: warning
+              annotations:
+                summary: "{{ $labels.device }} on {{ $labels.host }} is {{ $value }}% worn"
+            - alert: ProxmoxDiskHot
+              expr: smartctl_device_temperature{job="proxmox-smartctl", temperature_type="current"} > 60
+              for: 30m
+              labels:
+                severity: warning
+              annotations:
+                summary: "{{ $labels.device }} on {{ $labels.host }} is at {{ $value }}°C"
+            - alert: ProxmoxExporterDown
+              expr: up{job=~"proxmox-node|proxmox-smartctl"} == 0
+              for: 15m
+              labels:
+                severity: warning
+              annotations:
+                summary: "Can't scrape {{ $labels.job }} on {{ $labels.host }}"
+                description: >-
+                  Either the host is down or the exporter stopped
+                  (`systemctl status node_exporter smartctl_exporter`). Disk alerts
+                  for this host are blind until it's back.
+            - alert: ProxmoxRootFilesystemFull
+              expr: >-
+                (1 - node_filesystem_avail_bytes{job="proxmox-node", mountpoint="/"}
+                  / node_filesystem_size_bytes{job="proxmox-node", mountpoint="/"}) > 0.85
+              for: 30m
+              labels:
+                severity: warning
+              annotations:
+                summary: "Root filesystem on {{ $labels.host }} is {{ $value | humanizePercentage }} full"
 
   prometheusOperator:
     admissionWebhooks:

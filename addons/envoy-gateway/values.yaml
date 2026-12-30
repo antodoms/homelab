@@ -35,4 +35,4 @@ gateway:
   # Optional: Specify a specific IP from MetalLB pool
   # Leave empty for automatic assignment from the pool
   loadBalancerIP: ""
-  # Example: loadBalancerIP: "10.30.0.101"
+  # Example: loadBalancerIP: "192.0.2.10" (an address in the MetalLB pool)

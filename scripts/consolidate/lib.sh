@@ -8,11 +8,16 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 TF_DIR="$REPO_ROOT/proxmox-talos"
 
+# No addresses are kept in this repo (it is public); they are looked up at run
+# time. Set PVE_SSH / TALOS_EP to override.
 # Any Proxmox node: pvesh can address every node in the cluster from one.
-PVE_SSH="${PVE_SSH:-root@10.27.27.15}"
+# Default: root@ the host in proxmox_url from the SOPS secrets (check_pve).
+PVE_SSH="${PVE_SSH:-}"
 # Talos API endpoint used for talosctl; must be a control plane node that stays
-# up for the whole phase. Each phase script sets it.
-TALOS_EP="${TALOS_EP:-10.30.0.26}"
+# up for the whole phase. Default: the InternalIP of TALOS_EP_NODE
+# (setup_talosconfig). Each phase script sets TALOS_EP_NODE.
+TALOS_EP="${TALOS_EP:-}"
+TALOS_EP_NODE="${TALOS_EP_NODE:-talos-worker-06}"
 RETIRED_APPLY=(
   'talos_machine_configuration_apply.controller[0]'
   'talos_machine_configuration_apply.controller[1]'
@@ -38,6 +43,15 @@ confirm() {
 
 need() { for c in "$@"; do command -v "$c" >/dev/null || die "missing command: $c"; done; }
 
+# A Kubernetes node's InternalIP. Use it in an assignment (ip="$(node_ip x)")
+# so set -e stops the script when the node is not found.
+node_ip() {
+  local ip
+  ip="$(kubectl get node "$1" -o jsonpath='{.status.addresses[?(@.type=="InternalIP")].address}' 2>/dev/null)"
+  [ -n "$ip" ] || die "no InternalIP for node $1 (kubectl get node $1)"
+  echo "$ip"
+}
+
 # --- talosctl --------------------------------------------------------------
 
 TC_FILE=""
@@ -47,6 +61,10 @@ setup_talosconfig() {
   (cd "$TF_DIR" && terraform output -raw talosconfig) > "$TC_FILE"
   chmod 600 "$TC_FILE"
   export TALOSCONFIG="$TC_FILE"
+  if [ -z "$TALOS_EP" ]; then
+    TALOS_EP="$(node_ip "$TALOS_EP_NODE")"
+  fi
+  ok "Talos endpoint: $TALOS_EP_NODE"
   trap 'rm -f "$TC_FILE"; [ -n "${PF_PID:-}" ] && kill "$PF_PID" 2>/dev/null || true' EXIT
 }
 
@@ -134,6 +152,14 @@ wait_node_ready() { # $1 node
 pve() { ssh -o BatchMode=yes -o ConnectTimeout=10 "$PVE_SSH" pvesh "$@"; }
 
 check_pve() {
+  if [ -z "$PVE_SSH" ]; then
+    local url host
+    url="$(sops --decrypt --extract '["proxmox_url"]' "$REPO_ROOT/config/secrets/$TF_VAR_account.enc.yaml" 2>/dev/null)" \
+      || die "can't read proxmox_url from config/secrets/$TF_VAR_account.enc.yaml (sops). Set PVE_SSH=root@<proxmox host> instead."
+    host="$(printf '%s' "$url" | sed -E 's#^[a-zA-Z]+://##; s#[:/].*$##')"
+    [ -n "$host" ] || die "proxmox_url has no host. Set PVE_SSH=root@<proxmox host>."
+    PVE_SSH="root@$host"
+  fi
   pve get /version --output-format json >/dev/null 2>&1 \
     || die "ssh $PVE_SSH needs a key (no password prompt allowed here). Run: ssh-copy-id $PVE_SSH, then: ssh -o BatchMode=yes $PVE_SSH pvesh get /version"
   ok "Proxmox reachable via $PVE_SSH"

@@ -19,15 +19,30 @@ locals {
     config = jsondecode(data.local_file.config_file.content)
     kubernetes_version = try(local.config["kubernetes_version"], var.kubernetes_version)
     talos_version = try(local.config["talos_version"], var.talos_version)
-    
-    gateway_ip = try(local.config["gateway_ip"], var.gateway_ip)
-    cluster_endpoint = try(local.config["cluster_endpoint"], var.cluster_endpoint)
-    cluster_vip = try(local.config["cluster_vip"], var.cluster_vip)
-    cluster_lb_ip_range = try(local.config["cluster_lb_ip_range"], var.cluster_lb_ip_range)
 
-    master_nodes = try(local.config["master_nodes"], var.master_nodes)
-    worker_nodes = try(local.config["worker_nodes"], var.worker_nodes)
+    # Network addresses are not kept in Git (the repo is public). They live in
+    # the SOPS file under `network:` (see docs/network-addresses.md). The
+    # config JSON and variables are only fallbacks for other setups. They are
+    # not secrets, so nonsensitive() keeps plans readable and lets them feed
+    # for_each like before.
+    sops = data.sops_file.secrets.data
 
-    nfs_server_ip = try(local.config["nfs_server"]["address"])
+    # coalesce() fails the plan when a value is set nowhere, rather than
+    # passing null on to the machine configs.
+    gateway_ip = coalesce(try(nonsensitive(local.sops["network.gateway_ip"]), null), try(local.config["gateway_ip"], null), var.gateway_ip)
+    cluster_vip = coalesce(try(nonsensitive(local.sops["network.cluster_vip"]), null), try(local.config["cluster_vip"], null), var.cluster_vip)
+    cluster_endpoint = coalesce(try(local.config["cluster_endpoint"], null), var.cluster_endpoint, "https://${local.cluster_vip}:6443")
+    cluster_lb_ip_range = coalesce(try(nonsensitive(local.sops["network.cluster_lb_ip_range"]), null), try(local.config["cluster_lb_ip_range"], null), var.cluster_lb_ip_range)
+
+    # Each node's address comes from network.node_addresses.<hostname>; a node
+    # missing there (and in the JSON) fails the plan instead of changing IPs.
+    master_nodes = [for n in try(local.config["master_nodes"], var.master_nodes) : merge(n, {
+        address = try(nonsensitive(local.sops["network.node_addresses.${n.hostname}"]), n.address)
+    })]
+    worker_nodes = [for n in try(local.config["worker_nodes"], var.worker_nodes) : merge(n, {
+        address = try(nonsensitive(local.sops["network.node_addresses.${n.hostname}"]), n.address)
+    })]
+
+    nfs_server_ip = coalesce(try(nonsensitive(local.sops["network.nfs_server"]), null), try(local.config["nfs_server"]["address"], null))
     media_server_nfs_path = try(local.config["nfs_server"]["media_server_path"])
 }

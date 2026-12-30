@@ -11,20 +11,24 @@
 # 3-replica volume needs a copy on each of the 3.
 # shellcheck source=lib.sh
 source "$(dirname "$0")/lib.sh"
-TALOS_EP=10.30.0.26
+TALOS_EP_NODE=talos-worker-06
 
 preflight 3
+# Node addresses come from kubectl, not from this (public) repo.
+WORKER_01_IP="$(node_ip talos-worker-01)"
+WORKER_00_IP="$(node_ip talos-worker-00)"
+MASTER_00_IP="$(node_ip talos-master-00)"
 
-retire_worker talos-worker-01 10.30.0.21 hp-gpu 301 \
+retire_worker talos-worker-01 "$WORKER_01_IP" hp-gpu 301 \
   'module.compute_worker["hp-gpu"].proxmox_vm_qemu.talos["1"]'
 
-promote talos-worker-00 10.30.0.20 hp-gpu 300 --sockets 2 --cores 12 --numa 1
+promote talos-worker-00 "$WORKER_00_IP" hp-gpu 300 --sockets 2 --cores 12 --numa 1
 
 etcd_snapshot
-retire_master talos-master-00 10.30.0.10 hp-gpu 200 \
+retire_master talos-master-00 "$MASTER_00_IP" hp-gpu 200 \
   'module.compute_master["hp-gpu"].proxmox_vm_qemu.talos["0"]'
 
-resize_memory talos-worker-00 10.30.0.20 hp-gpu 300 147456
+resize_memory talos-worker-00 "$WORKER_00_IP" hp-gpu 300 147456
 wait_k8s_etcd 3 600
 check_nodes_ready
 

@@ -3,7 +3,7 @@
 proxmox_storage_type = "lvm"
 talos_version        = "v1.9.2"
 
-# proxmox_url          = "https://192.168.1.5:8006/api2/json"
+# proxmox_url          = "https://192.0.2.5:8006/api2/json"
 # proxmox_username     = "root@pam" 
 # proxmox_password     = "" # password for your root PAM or token
 # proxmox_nodename     = "" # your proxmox server node name

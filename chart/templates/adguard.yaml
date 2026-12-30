@@ -13,6 +13,10 @@ spec:
     path: addons/adguard
     targetRevision: {{ .Values.targetRevision }}
     helm:
+      valueFiles:
+        # localDnsServer lives in the SOPS file (see the argocd.yaml source
+        # comment for why this is a plain relative path).
+        - secrets://../../config/secrets/homelab.enc.yaml
       values: |
         adguard:
         {{- toYaml .Values.adguard | nindent 10 }}
