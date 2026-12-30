@@ -1,0 +1,177 @@
+{{- $ip := required "network.unifi_ip must be set in config/secrets/homelab.enc.yaml: a free address inside network.cluster_lb_ip_range (see docs/unifi.md)" (.Values.network).unifi_ip }}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: unifi
+  labels:
+    app.kubernetes.io/name: unifi
+spec:
+  serviceName: unifi
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: unifi
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: unifi
+      annotations:
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+    spec:
+      # The linuxserver image starts as root (s6) and drops to PUID/PGID.
+      containers:
+        - name: unifi
+          image: {{ .Values.unifi.image }}
+          env:
+            - name: PUID
+              value: "1000"
+            - name: PGID
+              value: "1000"
+            - name: TZ
+              value: {{ .Values.unifi.timezone | quote }}
+            - name: MONGO_HOST
+              value: unifi-mongodb
+            - name: MONGO_PORT
+              value: "27017"
+            - name: MEM_LIMIT
+              value: {{ .Values.unifi.javaMemoryMB | quote }}
+            - name: MEM_STARTUP
+              value: {{ .Values.unifi.javaMemoryMB | quote }}
+          envFrom:
+            # MONGO_USER, MONGO_PASS, MONGO_DBNAME, MONGO_AUTHSOURCE
+            - secretRef:
+                name: unifi-mongodb
+          ports:
+            - name: https
+              containerPort: 8443
+            - name: inform
+              containerPort: 8080
+            - name: stun
+              containerPort: 3478
+              protocol: UDP
+            - name: discovery
+              containerPort: 10001
+              protocol: UDP
+            - name: speedtest
+              containerPort: 6789
+          # Java takes a few minutes on the first start (database setup).
+          startupProbe:
+            tcpSocket:
+              port: https
+            periodSeconds: 10
+            failureThreshold: 60
+          readinessProbe:
+            tcpSocket:
+              port: https
+            periodSeconds: 15
+          livenessProbe:
+            tcpSocket:
+              port: inform
+            periodSeconds: 30
+            failureThreshold: 5
+          resources:
+            {{- toYaml .Values.unifi.resources | nindent 12 }}
+          volumeMounts:
+            - name: config
+              mountPath: /config
+  volumeClaimTemplates:
+    - metadata:
+        name: config
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: {{ .Values.unifi.storage.storageClassName }}
+        resources:
+          requests:
+            storage: {{ .Values.unifi.storage.size }}
+---
+# Web UI inside the cluster, for the HTTPRoute below.
+apiVersion: v1
+kind: Service
+metadata:
+  name: unifi
+  labels:
+    app.kubernetes.io/name: unifi
+spec:
+  selector:
+    app.kubernetes.io/name: unifi
+  ports:
+    - name: https
+      port: 8443
+      targetPort: https
+---
+# What the access points talk to. A fixed address (from SOPS), so the inform
+# URL http://<address>:8080/inform set on the APs never changes when the pod
+# moves to another node. 8443 is here too, as a way in if the gateway is down.
+apiVersion: v1
+kind: Service
+metadata:
+  name: unifi-devices
+  labels:
+    app.kubernetes.io/name: unifi
+  annotations:
+    metallb.universe.tf/address-pool: default
+    metallb.universe.tf/loadBalancerIPs: {{ $ip | quote }}
+spec:
+  type: LoadBalancer
+  # The controller sees the APs' own addresses, not a node's.
+  externalTrafficPolicy: Local
+  selector:
+    app.kubernetes.io/name: unifi
+  ports:
+    - name: inform
+      port: 8080
+      targetPort: inform
+      protocol: TCP
+    - name: https
+      port: 8443
+      targetPort: https
+      protocol: TCP
+    - name: speedtest
+      port: 6789
+      targetPort: speedtest
+      protocol: TCP
+    - name: stun
+      port: 3478
+      targetPort: stun
+      protocol: UDP
+    - name: discovery
+      port: 10001
+      targetPort: discovery
+      protocol: UDP
+---
+# UniFi only serves its UI over HTTPS with its own self-signed certificate.
+# Envoy terminates https://unifi.<domain> with the homelab CA certificate and
+# talks HTTPS to the pod without checking that self-signed one (the Backend
+# API is switched on in addons/envoy-gateway/values.yaml).
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: Backend
+metadata:
+  name: unifi-ui
+spec:
+  endpoints:
+    - fqdn:
+        hostname: unifi.{{ .Release.Namespace }}.svc.cluster.local
+        port: 8443
+  tls:
+    insecureSkipVerify: true
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: unifi
+spec:
+  parentRefs:
+    {{- toYaml .Values.httproute.parentRefs | nindent 4 }}
+  hostnames:
+    - {{ .Values.unifi.hostname | quote }}
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      backendRefs:
+        - group: gateway.envoyproxy.io
+          kind: Backend
+          name: unifi-ui
+          port: 8443
+          weight: 1

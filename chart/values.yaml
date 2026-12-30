@@ -172,3 +172,10 @@ descheduler:
 reloader:
   enable: true
   createNamespace: true
+
+# UniFi Network Application: controller for the UniFi access points at
+# https://unifi.<ingressDomain>, moved from LXC 107 on hp-gpu.
+# Needs its SOPS keys first: see docs/unifi.md
+unifi:
+  enable: true
+  createNamespace: true
