@@ -1,6 +1,6 @@
 # Server hardware and free capacity
 
-What is in each Proxmox server, which slots and bays are free, and what each
+What is in each Proxmox server, the NAS and the network, which slots and bays are free, and what each
 box can take. Use it to plan upgrades (GPU, RAM, disks, network cards).
 
 No IP addresses, serial numbers or MAC addresses go in this file: the repo is
@@ -33,7 +33,7 @@ Last updated: 2026-12-30.
 | Onboard network | 4x 1GbE Broadcom BCM5719 (HPE 331i) + iLO port [read] | 1x 1GbE Intel I218-LM [read] | 1x 1GbE Intel I218-LM [read] |
 | Proxmox VMs on it | 300 talos-worker-00 + others | 302 talos-worker-02 + others | 303 talos-worker-06 |
 
-All three servers share one unmanaged 1 Gbit switch with the NAS uplink.
+All three servers share one unmanaged 1 Gbit switch, linked to the NAS through a second switch. See [Network and NAS](#network-and-nas).
 
 ## hp-gpu: HPE ProLiant ML350 Gen9
 
@@ -171,6 +171,73 @@ That leaves slot 1 (x1) as the only free PCIe slot for anything else.
 - CMOS battery (CR2032) is flat: replace it when the case is open.
 - PSU [unknown].
 
+## Network and NAS
+
+### Connection diagram
+
+```mermaid
+flowchart LR
+  router["Router / internet<br/>[unknown model]"]
+  nas["ASUSTOR AS1104T NAS<br/>2.5GbE port, runs at 1 Gbit here"]
+  managed["Managed switch<br/>Netgear GS316EPP? [guess]<br/>16x 1GbE PoE+, 1x SFP (1G)"]
+  ap["UniFi AP<br/>links at 100 Mbit"]
+  unmanaged["Unmanaged switch<br/>[unknown model]"]
+  gpu["hp-gpu<br/>ML350 Gen9<br/>4x 1GbE"]
+  za["hp-z-server-a<br/>Z440, 1x 1GbE"]
+  zb["hp-z-server-b<br/>Z440, 1x 1GbE"]
+
+  router --- managed
+  nas -- "1 Gbit" --- managed
+  ap -. "100 Mbit, where it plugs in [unknown]" .- managed
+  managed -- "~10 m cable, 1 Gbit" --- unmanaged
+  unmanaged -- "1 Gbit" --- gpu
+  unmanaged -- "1 Gbit" --- za
+  unmanaged -- "1 Gbit" --- zb
+```
+
+Where the router plugs in is [unknown]; the diagram assumes the managed switch.
+
+The key limit: **the NAS and all three servers share the single 1 Gbit
+cable between the two switches**. Anything the servers read from or write to
+the NAS (Plex media, NAS-backed VM disks, backups) competes on that link.
+Moving app data to local disks (see
+[storage-local-disks.md](storage-local-disks.md)) took most of that load off.
+
+### Switches
+
+| | Managed switch | Unmanaged switch |
+|---|---|---|
+| Model | Netgear GS316EPP [read, from Anto]; that it is the managed one is [guess] | [unknown] |
+| Ports | 16x 1GbE RJ-45, all PoE+ (231 W budget), 1x SFP [spec] | [unknown] |
+| Fast uplink | **No SFP+**: the SFP port is 1 Gbit only [spec] | [unknown] |
+| Management | Netgear "Easy Smart" (web UI: VLANs, LAG, QoS, port stats) [spec] | none |
+| What plugs in | NAS, uplink to the unmanaged switch, likely the router and UniFi AP [guess] | the 3 servers [read] |
+
+Netgear's GS316EPP page: <https://www.netgear.com/business/wired/switches/easy-smart/gs316epp/>
+
+The GS316EPP supports link aggregation (LAG). hp-gpu has 4 ports, so a
+2-port LAG between the two switches would double the shared uplink without
+buying anything, but only if the other switch is replaced by a managed one:
+an unmanaged switch can't do LAG [guess, check the GS316EPP manual].
+
+### NAS: ASUSTOR AS1104T
+
+- ARM CPU, 1 GB RAM, 4x 3.5" bays, 1x 2.5GbE port [read/spec]. The port runs
+  at 1 Gbit because both switches are 1 Gbit.
+- Runs Plex (not in the cluster). Holds the `asustorNAS` Proxmox storage:
+  other VMs' disks (haos, wordpress, cloudflared, homebridge, unifi and
+  others), cloud-init drives, and talos-worker-06's old Mayastor pool until
+  its move is done.
+- Disks in it, sizes and RAID level [unknown].
+- Its 1 GB RAM makes it a poor place for anything beyond file serving.
+
+### Getting past 1 Gbit
+
+Nothing in the network is faster than 1 Gbit today. A real step up needs a
+switch with 2.5 or 10 Gbit ports (or SFP+), plus a 10 GbE card in the
+servers (hp-gpu has free x8 slots; each Z440 only has slot 4, which holds an
+NVMe card). The NAS tops out at 2.5 Gbit.
+
 ## Upgrade notes
 
 - **GPU**: hp-gpu is the best home for a bigger card: free x16 slots on both
@@ -180,7 +247,7 @@ That leaves slot 1 (x1) as the only free PCIe slot for anything else.
   any box. Free slots: hp-gpu 12, z-b 4, z-a 2. The E5-2682 v4 runs RAM at
   2400 MT/s at most, so faster sticks don't help. Mixed speeds run at the
   slowest stick's speed.
-- **Network**: All three boxes and the NAS share one 1 Gbit switch. A 10 GbE
+- **Network**: All three boxes and the NAS share one 1 Gbit link (see [Network and NAS](#network-and-nas)). A 10 GbE
   card needs an x8 slot (hp-gpu slots 1-4 or 7; on a Z440 only slot 4 has
   x8, and it holds an NVMe card). It only helps with a 10 GbE switch to match.
 
