@@ -138,6 +138,12 @@ holmesgpt:
   enable: true
   createNamespace: true
 
+# Ollama - LLM server on the RX 470 passed through to talos-worker-02 (Vulkan);
+# see docs/ollama-gpu.md for the Proxmox and Talos steps it needs first
+ollama:
+  enable: true
+  createNamespace: true
+
 # Logging - cluster-wide Loki + Alloy, queried from Grafana
 logging:
   enable: true
