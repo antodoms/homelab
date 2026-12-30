@@ -7,7 +7,7 @@ runs two small exporters that the in-cluster Prometheus scrapes over the LAN:
 | Exporter | Port | What it gives us |
 |---|---|---|
 | node_exporter 1.13.1 | 9100 | ZFS pool state (`node_zfs_zpool_state`), disk I/O, filesystems, uptime |
-| smartctl_exporter 0.15.0 | 9633 | Per-disk SMART: health, temperature, reallocated/pending sectors, NVMe wear and media errors, SAS grown defects |
+| smartctl_exporter 0.14.0 (0.15.0 breaks on SAS disks) | 9633 | Per-disk SMART: health, temperature, reallocated/pending sectors, NVMe wear and media errors, SAS grown defects |
 
 Both are upstream Prometheus / prometheus-community binaries, pinned by
 version and SHA-256, run by systemd.
