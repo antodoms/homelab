@@ -177,7 +177,7 @@ That leaves slot 1 (x1) as the only free PCIe slot for anything else.
 
 ```mermaid
 flowchart LR
-  router["Router / internet<br/>[unknown model]"]
+  router["Router: pfSense on a mini PC<br/>Celeron N5105, 4 cores"]
   nas["ASUSTOR AS1104T NAS<br/>2.5GbE port, runs at 1 Gbit here"]
   managed["Managed switch<br/>Netgear GS316EPP? [guess]<br/>16x 1GbE PoE+, 1x SFP (1G)"]
   ap["UniFi AP<br/>links at 100 Mbit"]
@@ -202,6 +202,12 @@ cable between the two switches**. Anything the servers read from or write to
 the NAS (Plex media, NAS-backed VM disks, backups) competes on that link.
 Moving app data to local disks (see
 [storage-local-disks.md](storage-local-disks.md)) took most of that load off.
+
+### Router
+
+- Mini PC running pfSense: Intel Celeron N5105, 4 cores, AES-NI [read, from Anto].
+- Network ports (count and speed) and which switch it plugs into [unknown].
+  Most N5105 router boxes have 2.5GbE Intel i225/i226 ports [guess].
 
 ### Switches
 
