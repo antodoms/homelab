@@ -80,6 +80,33 @@ falco:
         override:
           condition: append
 
+      # "Contact K8S API Server From Container" fired ~12,900 times a day, 99%
+      # from in-cluster controllers whose whole job is talking to the API
+      # server (Loki, 24 h, 2026-12-30): ArgoCD (92%), Mayastor call-home and
+      # diskpool operator, cert-manager, and the kube-prometheus-stack
+      # admission-cert hook. Each exception needs namespace, image AND binary
+      # to match, so a shell, kubectl or a foreign image in those namespaces
+      # still alerts. Deliberately NOT excepted: claude-agent (an AI agent
+      # with cluster read access running kubectl from a generic node image,
+      # worth keeping in the audit trail, ~20 events/h).
+      - macro: user_known_contact_k8s_api_server_activities
+        condition: >
+          or (k8s.ns.name = argocd
+              and container.image.repository = quay.io/argoproj/argocd
+              and proc.exepath = /usr/local/bin/argocd)
+          or (k8s.ns.name = openebs
+              and container.image.repository in (docker.io/openebs/mayastor-obs-callhome-stats,
+                                                 docker.io/openebs/mayastor-operator-diskpool)
+              and proc.exepath in (/bin/obs-callhome-stats, /bin/operator-diskpool))
+          or (k8s.ns.name = cert-manager
+              and container.image.repository = quay.io/jetstack/cert-manager-controller
+              and proc.exepath = /app/cmd/controller/controller)
+          or (k8s.ns.name = kube-prometheus-stack
+              and container.image.repository = ghcr.io/jkroepke/kube-webhook-certgen
+              and proc.exepath = /kube-webhook-certgen)
+        override:
+          condition: append
+
   # Resource limits for homelab
   resources:
     limits:
