@@ -4,3 +4,10 @@ openebsDeps:
     #   address: "192.0.2.20"
     # - hostname: worker-2
     #   address: "192.0.2.21"
+  # Nodes that get pool-local-<hostname> on the local scsi2 disk.
+  localPoolNodes: []
+  localPoolDisk: /dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_drive-scsi2
+  # Room to grow the local pool in place, as a factor of its first size.
+  localPoolMaxExpansion: 5x
+  # true removes every pool-on-<hostname> (the NAS-backed /dev/sdb pools).
+  retireNasPools: false

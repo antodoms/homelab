@@ -1,6 +1,6 @@
 ONESHELL:
 .SHELL := /bin/bash
-.PHONY: apply output refresh apply plan prep destroy consolidate-1 consolidate-2 consolidate-3
+.PHONY: apply output refresh apply plan prep destroy consolidate-1 consolidate-2 consolidate-3 storage-disks storage-move storage-retire-nas
 BOLD=$(shell tput bold)
 RED=$(shell tput setaf 1)
 GREEN=$(shell tput setaf 2)
@@ -108,3 +108,14 @@ consolidate-2: prep ## Consolidation phase 2: hp-z-server-a (promote worker-02, 
 
 consolidate-3: prep ## Consolidation phase 3: hp-gpu (retire worker-01, promote worker-00, retire master-00)
 	@../scripts/consolidate/3-hp-gpu.sh
+
+# Mayastor off the NAS onto local disks (docs/storage-local-disks.md).
+NODES?=talos-worker-00 talos-worker-02
+storage-disks: prep ## Attach the new local Mayastor disk (scsi2) live: make storage-disks NODES="talos-worker-00 talos-worker-02"
+	@../scripts/storage/storage.sh disks $(NODES)
+
+storage-move: prep ## Move one node's Mayastor data from the NAS pool to its local pool: make storage-move NODE=talos-worker-00
+	@../scripts/storage/storage.sh move $(NODE)
+
+storage-retire-nas: prep ## After retireNasPools is merged: detach and delete the NAS pool disks
+	@../scripts/storage/storage.sh retire-nas

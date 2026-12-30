@@ -1,4 +1,17 @@
-{{- range .Values.openebsDeps.workers }}
+{{- /*
+Mayastor DiskPools, one or two per storage node:
+- pool-on-<host>: the old pool on /dev/sdb (scsi1, a 500G file on the NAS).
+  Dropped from every node once retireNasPools is true (after all data is
+  moved; see docs/storage-local-disks.md).
+- pool-local-<host>: the new pool on scsi2, a disk on the server's own ZFS
+  "storage" pool. Only for nodes listed in localPoolNodes, so a node gets its
+  pool only once the disk is attached (make storage-disks). Addressed by its
+  stable by-id link, because sdX names can change when disks are added or
+  removed.
+*/}}
+{{- $d := .Values.openebsDeps }}
+{{- range $d.workers }}
+{{- if not $d.retireNasPools }}
 apiVersion: "openebs.io/v1beta3"
 kind: DiskPool
 metadata:
@@ -7,4 +20,20 @@ spec:
   node: {{ .hostname }}
   disks: ["/dev/sdb"]
 ---
+{{- end }}
+{{- if has .hostname ($d.localPoolNodes | default list) }}
+apiVersion: "openebs.io/v1beta3"
+kind: DiskPool
+metadata:
+  name: pool-local-{{ .hostname }}
+spec:
+  node: {{ .hostname }}
+  disks: ["{{ $d.localPoolDisk | default "/dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_drive-scsi2" }}"]
+  {{- with $d.localPoolMaxExpansion }}
+  # Lets the pool grow in place later (bigger zvol, then pool expand). Only
+  # takes effect when the pool is created.
+  maxExpansion: {{ . | quote }}
+  {{- end }}
+---
+{{- end }}
 {{- end }}

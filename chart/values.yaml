@@ -68,6 +68,15 @@ localPathStorage:
 openebs:
   enable: true
   createNamespace: true
+  # Moving Mayastor off the NAS (docs/storage-local-disks.md). The list of
+  # storage nodes (workers) comes from Terraform; these are merged with it.
+  # Nodes whose local scsi2 disk is attached and get pool-local-<hostname>.
+  # talos-worker-06 (hp-z-server-b) waits until its ZFS mirror is repaired.
+  localPoolNodes:
+    - talos-worker-00
+    - talos-worker-02
+  # Set to true once every volume has left the NAS pools (last step).
+  retireNasPools: false
 
 # uses kube-system namespace
 talosCcm:
