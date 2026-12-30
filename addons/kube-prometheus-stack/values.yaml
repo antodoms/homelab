@@ -318,7 +318,15 @@ kube-prometheus-stack:
         api_url: https://accounts.zoho.com/oauth/v2/userinfo
         use_pkce: true
         email_attribute_path: email
-        # client_id, client_secret, role_attribute_path injected via secrets.yaml
+        # Lets role_attribute_path return 'GrafanaAdmin' (server admin). Without
+        # this, a 'GrafanaAdmin' match only gives the org Admin role.
+        allow_assign_grafana_admin: true
+        # client_id, client_secret, role_attribute_path injected via secrets.yaml.
+        # role_attribute_path shape (emails live only in SOPS):
+        #   contains(['<email1>','<email2>'], email || Email) && 'GrafanaAdmin'
+        # No `|| 'Viewer'` fallback: Grafana checks the ID token first and keeps
+        # the first role it gets, so a fallback there would lock in Viewer before
+        # the userinfo email is read. Unmatched users get the default Viewer role.
 
     dashboardProviders:
       dashboardproviders.yaml:
