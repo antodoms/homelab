@@ -1,6 +1,6 @@
 openebsDeps:
   workers: []
     # - hostname: worker-1
-    #   address: "10.1.0.20"
+    #   address: "192.0.2.20"
     # - hostname: worker-2
-    #   address: "10.1.0.21"
+    #   address: "192.0.2.21"

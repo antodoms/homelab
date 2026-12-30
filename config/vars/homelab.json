@@ -1,16 +1,11 @@
 {
     "talos_version": "v1.9.2",
     "kubernetes_version": "1.32.0",
-    "gateway_ip": "10.30.0.1",
-    "cluster_endpoint": "https://10.30.0.5:6443",
-    "cluster_vip": "10.30.0.5",
-    "cluster_lb_ip_range": "10.30.0.50-10.30.0.100",
     "ingress_domain": "homelab.home",
     "master_nodes": [
         {
             "hostname": "talos-worker-06",
             "vm_id": 303,
-            "address": "10.30.0.26",
             "cpu": "16",
             "mem": 49152,
             "node": "hp-z-server-b",
@@ -19,7 +14,6 @@
         {
             "hostname": "talos-worker-02",
             "vm_id": 302,
-            "address": "10.30.0.22",
             "cpu": "16",
             "mem": 73728,
             "node": "hp-z-server-a",
@@ -28,7 +22,6 @@
         {
             "hostname": "talos-worker-00",
             "vm_id": 300,
-            "address": "10.30.0.20",
             "cpu": "24",
             "mem": 147456,
             "node": "hp-gpu",
@@ -37,7 +30,6 @@
     ],
     "worker_nodes": [],
     "nfs_server": {
-        "address": "10.27.27.3",
         "media_server_path": "/volume1/Plex/Library/K8S"
     }
 }

@@ -39,10 +39,13 @@ adguard:
       #   password: y0urpassword
     upstream_dns:
       - "https://dns.cloudflare.com/dns-query"
-      - "[/homelab.home/]10.27.27.1:53"
+    # Queries for localDomain go to localDnsServer (host:port). The server is
+    # set in config/secrets/homelab.enc.yaml so no home address is in Git.
+    localDomain: homelab.home
+    localDnsServer: ""
     rewrites: []
     # - domain: '*.example.com'
-    #   answer: '192.168.0.100'
+    #   answer: '192.0.2.100'
     # See how to write hosts blocklists
     # https://github.com/AdguardTeam/AdGuardHome/wiki/Hosts-Blocklists
     user_rules: []

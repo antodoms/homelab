@@ -46,7 +46,7 @@ keeps it in the S3 state, so `terraform apply` recreates the same Secret.
   `configarr.dryRun: true` makes it only log what it would do.
 - **Sonarr backups** go to `/backups`, which is
   `config/backups/sonarr` on the NAS share
-  (`10.27.27.3:/volume1/Plex/Library/K8S`). Daily, kept 28 days.
+  (`<NAS>:/volume1/Plex/Library/K8S`). Daily, kept 28 days.
 
 ## First rollout
 
