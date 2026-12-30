@@ -143,3 +143,4 @@ kubectl -n ollama exec deploy/ollama -c ollama -- ollama ps    # PROCESSOR: 100%
 `http://ollama.ollama.svc.cluster.local:11434` (also OpenAI-style under
 `/v1`). It has no login, so it stays a ClusterIP service; use
 `kubectl -n ollama port-forward svc/ollama 11434` to reach it from the Mac.
+For a chat page with a login, see `docs/librechat.md`.

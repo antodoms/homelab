@@ -1,0 +1,128 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: librechat-uploads
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: {{ .Values.librechat.uploads.storageClassName }}
+  resources:
+    requests:
+      storage: {{ .Values.librechat.uploads.size }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: librechat
+  labels:
+    app.kubernetes.io/name: librechat
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate # RWO uploads volume
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: librechat
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: librechat
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+    spec:
+      securityContext:
+        # The image's "node" user.
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: librechat
+          image: {{ .Values.librechat.image }}
+          envFrom:
+            - configMapRef:
+                name: librechat
+            - secretRef:
+                name: librechat
+          ports:
+            - name: http
+              containerPort: 3080
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            timeoutSeconds: 10
+          resources:
+            {{- toYaml .Values.librechat.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: config
+              mountPath: /app/config
+              readOnly: true
+            - name: uploads
+              mountPath: /app/uploads
+              subPath: uploads
+            - name: uploads
+              mountPath: /app/client/public/images
+              subPath: images
+            - name: logs
+              mountPath: /app/logs
+      volumes:
+        - name: config
+          configMap:
+            name: librechat
+            items:
+              - key: librechat.yaml
+                path: librechat.yaml
+        - name: uploads
+          persistentVolumeClaim:
+            claimName: librechat-uploads
+        - name: logs
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: librechat
+  labels:
+    app.kubernetes.io/name: librechat
+spec:
+  selector:
+    app.kubernetes.io/name: librechat
+  ports:
+    - name: http
+      port: 3080
+      targetPort: http
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: librechat
+spec:
+  parentRefs:
+    {{- toYaml .Values.httproute.parentRefs | nindent 4 }}
+  hostnames:
+    - {{ .Values.librechat.hostname | quote }}
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: librechat
+          port: 3080
+          weight: 1
