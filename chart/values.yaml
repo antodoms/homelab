@@ -144,6 +144,12 @@ ollama:
   enable: true
   createNamespace: true
 
+# LibreChat: chat page for Ollama at https://ai.<ingressDomain>, Zoho sign-in.
+# Needs its SOPS keys first: see docs/librechat.md
+librechat:
+  enable: true
+  createNamespace: true
+
 # Logging - cluster-wide Loki + Alloy, queried from Grafana
 logging:
   enable: true

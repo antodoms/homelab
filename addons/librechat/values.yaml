@@ -1,0 +1,72 @@
+# LibreChat: a chat page for the Ollama server in the ollama namespace,
+# at https://ai.homelab.home, signed in with Zoho. Setup: docs/librechat.md.
+#
+# Secrets come from config/secrets/homelab.enc.yaml (SOPS) under the same
+# `librechat:` key, merged on top of this file by helm-secrets:
+#   librechat.oidc.clientId / clientSecret   Zoho API console client
+#   librechat.oidc.allowedEmail              the one Zoho email allowed in
+#   librechat.secrets.credsKey / credsIv / jwtSecret / jwtRefreshSecret /
+#     sessionSecret / mongoPassword          random values (see the doc)
+# Rendering fails with a clear message until they are set.
+librechat:
+  image: ghcr.io/librechat-ai/librechat:v0.9.0
+  # Overridden by the ArgoCD Application with ai.<ingressDomain>.
+  hostname: ai.homelab.home
+
+  oidc:
+    # Same Zoho accounts server as Grafana and ArgoCD.
+    issuer: https://accounts.zoho.com
+    clientId: ""
+    clientSecret: ""
+    allowedEmail: ""
+
+  secrets:
+    credsKey: ""
+    credsIv: ""
+    jwtSecret: ""
+    jwtRefreshSecret: ""
+    sessionSecret: ""
+    mongoPassword: ""
+
+  ollama:
+    # Cluster-internal only; it has no login of its own.
+    baseURL: http://ollama.ollama.svc.cluster.local:11434/v1/
+    # Shown first; others are listed from Ollama's /api/tags.
+    defaultModels:
+      - qwen3:8b
+
+  # Uploaded files and avatars.
+  uploads:
+    storageClassName: mayastor-sc
+    size: 2Gi
+
+  resources:
+    requests:
+      cpu: 100m
+      memory: 512Mi
+    limits:
+      memory: 1Gi
+
+mongodb:
+  # LibreChat's database (users, chats). Mongo 5+ needs AVX; the Talos VMs
+  # use cpu_type "host", so they have it when the host CPU does.
+  image: mongo:8.0.40
+  storage:
+    # Chat history is the one thing here that can't be re-downloaded, so it
+    # gets Mayastor's 3 copies.
+    storageClassName: mayastor-sc
+    size: 5Gi
+  resources:
+    requests:
+      cpu: 50m
+      memory: 256Mi
+    limits:
+      memory: 1Gi
+
+httproute:
+  parentRefs:
+  - group: gateway.networking.k8s.io
+    kind: Gateway
+    name: homelab-gateway
+    namespace: envoy-gateway-system
+    sectionName: https
