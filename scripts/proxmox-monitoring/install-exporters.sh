@@ -14,8 +14,11 @@ if [ $# -gt 0 ]; then HOSTS=("$@"); else HOSTS=(hp-gpu hp-z-server-a hp-z-server
 
 NODE_EXPORTER_VERSION="1.13.1"
 NODE_EXPORTER_SHA256="5c00c5234f1ee45900b25539a5a0ab82146a098c15c16a4ec3bc855b597a6477"
-SMARTCTL_EXPORTER_VERSION="0.15.0"
-SMARTCTL_EXPORTER_SHA256="32ff269f2ca5708e2aa8209c715192efcc32f87bd575cae50a76d391a484976e"
+# 0.14.0, not 0.15.0: 0.15.0 never registers its new smartctl_verify_* (and
+# scsi endurance) metrics, so /metrics returns HTTP 500 on any host with SAS
+# disks (hp-gpu). Still unfixed upstream as of Dec 2026; re-check before bumping.
+SMARTCTL_EXPORTER_VERSION="0.14.0"
+SMARTCTL_EXPORTER_SHA256="875983cd27affc5a682401930e5a8eea3f06c325fe6d6a7228c5547d882685b3"
 
 remote_install() {
   cat <<EOF
@@ -84,22 +87,43 @@ sleep 5
 
 echo "  IP(s):   $(hostname -I)"
 echo "  pools:   $(curl -fsS localhost:9100/metrics | awk '/^node_zfs_zpool_state\{/ && $2==1 {print}' | sed -E 's/.*state="([^"]+)",zpool="([^"]+)".*/\2=\1/' | tr '\n' ' ')"
+echo "  smartctl --scan:"; smartctl --scan | sed 's/^/    /'
 # smartctl_exporter fills its cache on the first poll; give it a moment.
+# On failure, show the exporter's own error (the HTTP 500 body names the bad
+# metric) and its log, then fail this host only.
+body=$(mktemp)
 for _ in 1 2 3 4 5 6; do
-  n=$(curl -fsS localhost:9633/metrics | awk '/^smartctl_devices /{print $2}')
-  [ -n "${n:-}" ] && [ "$n" != "0" ] && break
+  code=$(curl -sS -o "$body" -w '%{http_code}' localhost:9633/metrics || echo 000)
+  n=$(awk '/^smartctl_devices /{print $2}' "$body")
+  [ "$code" = 200 ] && [ -n "${n:-}" ] && [ "$n" != "0" ] && break
   sleep 5
 done
+if [ "$code" != 200 ]; then
+  echo "  ERROR:   smartctl_exporter /metrics returned HTTP $code:"
+  head -c 3000 "$body" | sed 's/^/    /'; echo
+  echo "  smartctl_exporter log:"
+  journalctl -u smartctl_exporter -n 30 --no-pager | sed 's/^/    /'
+  exit 1
+fi
 echo "  disks:   ${n:-0} seen by smartctl_exporter"
 EOF
 }
 
+failed=()
 for h in "${HOSTS[@]}"; do
   echo "=== $h"
-  remote_install | ssh -o BatchMode=yes "$h" bash -s
+  if ! remote_install | ssh -o BatchMode=yes "$h" bash -s; then
+    echo "  FAILED on $h (see above); carrying on with the other hosts."
+    failed+=("$h")
+  fi
 done
 
 echo
 echo "Done. If not done yet, put these addresses in the SOPS file under"
 echo "kube-prometheus-stack.proxmoxHosts (see docs/proxmox-disk-monitoring.md)."
 echo "Don't paste them into Git in plain text."
+if [ ${#failed[@]} -gt 0 ]; then
+  echo
+  echo "Failed: ${failed[*]}. Fix and re-run: bash install-exporters.sh ${failed[*]}"
+  exit 1
+fi
