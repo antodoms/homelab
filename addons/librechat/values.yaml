@@ -4,7 +4,8 @@
 # Secrets come from config/secrets/homelab.enc.yaml (SOPS) under the same
 # `librechat:` key, merged on top of this file by helm-secrets:
 #   librechat.oidc.clientId / clientSecret   Zoho API console client
-#   librechat.oidc.allowedEmail              the one Zoho email allowed in
+#   librechat.oidc.allowedEmail              Zoho email(s) allowed in: one,
+#                                            or a YAML list
 #   librechat.secrets.credsKey / credsIv / jwtSecret / jwtRefreshSecret /
 #     sessionSecret / mongoPassword          random values (see the doc)
 # Rendering fails with a clear message until they are set.
