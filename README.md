@@ -154,6 +154,7 @@ Sign-in to ArgoCD, Grafana, Wazuh and LibreChat goes through Zoho SSO.
 |-----------|---------|-------------|
 | Media Server Operator | - | Sonarr, Radarr, Prowlarr, SABnzbd, Transmission, MediaFusion, with Configarr ([config](docs/media-server-config.md)) |
 | AdGuard | - | DNS-level ad blocking |
+| Homebridge | 2026-12-22 | HomeKit bridge with the node's network, UI at `homebridge.homelab.home` ([docs](docs/homebridge.md)) |
 | CloudNativePG | 0.28.3 | PostgreSQL operator |
 
 Plex runs on the NAS, not in the cluster.
@@ -162,8 +163,7 @@ Plex runs on the NAS, not in the cluster.
 
 These charts are kept in `addons/` but switched off in `chart/values.yaml`:
 Cilium, ingress-nginx (replaced by Envoy Gateway), Kubeshark, Docker
-Registry, local-path-storage, Talos CCM, OpenObserve and its collector, and
-Homebridge (still a Proxmox LXC for now).
+Registry, local-path-storage, Talos CCM, and OpenObserve and its collector.
 
 ## Repository Structure
 
@@ -276,3 +276,4 @@ repo is public, so no server IPs go in Git.
 | [media-server-config.md](docs/media-server-config.md) | What restores the media apps |
 | [claude-agent.md](docs/claude-agent.md) | In-cluster Claude agent |
 | [network-addresses.md](docs/network-addresses.md) | Where IPs live (SOPS) |
+| [homebridge.md](docs/homebridge.md) | Homebridge, and moving it in from the LXC |

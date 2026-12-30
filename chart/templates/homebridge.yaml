@@ -13,16 +13,20 @@ spec:
     path: addons/homebridge
     targetRevision: {{ .Values.targetRevision }}
     helm:
-      values: |
-        homebridge:
-        {{- toYaml .Values.homebridge | nindent 10 }}
+      parameters:
+      - name: homebridge.hostname
+        value: homebridge.{{ .Values.ingressDomain }}
   destination:
     server: {{ .Values.destinationServer | default "https://kubernetes.default.svc" }}
     namespace: homebridge
   syncPolicy:
+    # hostNetwork is not allowed by Talos' default Pod Security level (baseline).
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: privileged
+        pod-security.kubernetes.io/enforce-version: latest
     syncOptions:
-      - RespectIgnoreDifferences=true
-      - CreateNamespace={{ .Values.homebridge.createNamespace }}
+    - CreateNamespace={{ .Values.homebridge.createNamespace }}
     automated:
       selfHeal: true
       prune: true
