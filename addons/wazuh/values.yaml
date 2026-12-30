@@ -1,14 +1,22 @@
 wazuh:
+  # Pod-template checksums of the chart's ConfigMaps and credential Secrets,
+  # so a password or config change rolls the pods that read them at startup
+  # (docs/wazuh.md). Reloader annotations can't do this here: the app ignores
+  # /metadata/annotations, so ArgoCD never updates them on live workloads.
+  #   manager:   its ConfigMap, indexer-cred (filebeat), wazuh-api-cred
+  #   dashboard: its ConfigMap, dashboard-cred, indexer-cred, wazuh-api-cred
+  #   indexer:   its ConfigMap (security config incl. password hashes, which
+  #              it mounts with subPath and would otherwise keep stale)
+  autoreload:
+    enabled: true
+
   # Wazuh Manager
   wazuh:
     master:
       # Certs are mounted with subPath and only read at startup; restart on renewal.
-      # Credentials are env vars, also only read at startup: indexer-cred
-      # (filebeat's admin login), wazuh-api-cred (the entrypoint sets the
-      # wazuh-wui API password from it on every start) and wazuh-authd-pass.
-      # Passwords come from SOPS (docs/wazuh.md); a change restarts the manager.
+      # (Password changes restart the pod via autoreload checksums, below.)
       annotations:
-        secret.reloader.stakater.com/reload: "filebeat-tls,indexer-cred,wazuh-api-cred,wazuh-authd-pass"
+        secret.reloader.stakater.com/reload: "filebeat-tls"
       resources:
         limits:
           cpu: "1"
@@ -358,11 +366,8 @@ wazuh:
   # Wazuh Dashboard (OpenSearch Dashboards)
   dashboard:
     replicas: 1
-    # Restart on cert renewal and on a password change (docs/wazuh.md): the
-    # kibanaserver login (dashboard-cred) and the API login (wazuh-api-cred)
-    # are env vars read at startup.
     annotations:
-      secret.reloader.stakater.com/reload: "dashboard-tls,dashboard-cred,indexer-cred,wazuh-api-cred"
+      secret.reloader.stakater.com/reload: "dashboard-tls"
     resources:
       limits:
         cpu: "1"

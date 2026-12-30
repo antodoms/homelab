@@ -37,14 +37,31 @@ writes them with `sops set`, which needs sops 3.9 or later (`brew upgrade sops`;
    Secrets and the indexer ConfigMap (with the new hashes) are applied.
 2. The securityadmin Job (a Sync hook) loads the new hashes into the security
    index. From then on the old passwords stop working.
-3. Reloader sees the Secret changes and restarts the manager (filebeat gets the
-   new `admin` password; the entrypoint resets the `wazuh-wui` API password) and
-   the dashboard (new `kibanaserver` and API logins). Grafana restarts because
-   its env secret changed and its datasource can now log in.
+3. The chart's `autoreload` checksums (pod-template annotations of the rendered
+   Secrets and ConfigMaps) changed, so in the same sync the manager restarts
+   (filebeat gets the new `admin` password; the entrypoint resets the `wazuh-wui`
+   API password), the dashboard restarts (new `kibanaserver` and API logins) and
+   the indexer restarts (its ConfigMap holds the hashes). Grafana restarts because
+   its env secret changed, and its datasource can now log in.
 
-Between 2 and 3 filebeat and the dashboard get 401s for a minute or two.
-Filebeat keeps its place in `alerts.json` on the manager's volume, so it
-catches up. Falco syslog sent while the manager restarts is lost.
+Steps 2 and 3 run side by side; there is no way to order them without sync
+waves, which deadlock this app (the hook would wait on a dashboard that can't
+become healthy). So for a few minutes you may see 401s, a red dashboard and the
+securityadmin Job retrying while the indexer restarts. It settles once all
+three are back. Filebeat keeps its place in `alerts.json` on the manager's
+volume, so it catches up. Falco syslog sent while the manager restarts is lost.
+
+Reloader is not used for passwords: the app ignores `/metadata/annotations`
+(ignoreDifferences + RespectIgnoreDifferences), so ArgoCD never updates the
+Reloader annotations on the live StatefulSet/Deployment, and editing them in Git
+does nothing. Pod-template annotations are applied, which is why the checksums
+work.
+
+If a pod still runs on old credentials (for example after a manual Secret edit):
+
+```sh
+kubectl -n wazuh rollout restart statefulset/wazuh-manager-master deployment/wazuh-dashboard
+```
 
 ## Check it
 
