@@ -6,7 +6,7 @@
 #   make wazuh-passwords FORCE=1    # replace them all (rotation)
 #
 # Nothing secret is printed: passwords and bcrypt hashes go from this script
-# into `sops set` and nowhere else. Needs sops and htpasswd (built into
+# into `sops set` and nowhere else. Needs sops 3.9+ and htpasswd (built into
 # macOS) or python3 with the bcrypt module.
 set -euo pipefail
 
@@ -18,6 +18,15 @@ log() { printf '\033[1;34m==> %s\033[0m\n' "$*" >&2; }
 die() { printf '\033[1;31mSTOP: %s\033[0m\n' "$*" >&2; exit 1; }
 
 command -v sops >/dev/null || die "sops is not installed"
+# `sops set` arrived in 3.9.0. Older sops reads "set" as a file name and fails
+# with "config file not found" or "no matching creation rules"; its legacy
+# --set flag can't add new nested keys.
+sops_ver="$(sops --version 2>/dev/null | awk 'NR==1 {print $2}')"
+IFS=. read -r sv_major sv_minor _ <<<"$sops_ver"
+if ! [[ "$sv_major" =~ ^[0-9]+$ && "$sv_minor" =~ ^[0-9]+$ ]] \
+   || [ "$sv_major" -lt 3 ] || { [ "$sv_major" -eq 3 ] && [ "$sv_minor" -lt 9 ]; }; then
+  die "sops ${sops_ver:-unknown} is too old: need 3.9 or later (brew upgrade sops)"
+fi
 [ -f "$SOPS_FILE" ] || die "$SOPS_FILE not found"
 
 # Keys this script owns. Paths are sops index syntax.
@@ -60,7 +69,8 @@ bcrypt_hash() {
 has_key() { sops --decrypt --extract "$1" "$SOPS_FILE" >/dev/null 2>&1; }
 
 # Values are plain letters/digits/bcrypt characters, so a JSON string is just
-# the value in double quotes.
+# the value in double quotes. `sops set` uses the keys already recorded in
+# the file, so it works from any folder without .sops.yaml.
 put() { sops set "$SOPS_FILE" "$1" "\"$2\""; }
 
 log "Checking $SOPS_FILE"
@@ -91,5 +101,6 @@ for k in "${ALL_KEYS[@]}"; do has_key "$k" || die "missing after write: $k"; don
 log "Done. All ${#ALL_KEYS[@]} keys are set. Next (docs/wazuh.md):"
 cat >&2 <<'EOF'
     git diff --stat     # only config/secrets/homelab.enc.yaml should change
-    git commit -am "rotate wazuh passwords" && git push
+    git add config/secrets/homelab.enc.yaml   # from the repo root
+    git commit -m "rotate wazuh passwords" && git push
 EOF

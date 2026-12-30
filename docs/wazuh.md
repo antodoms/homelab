@@ -23,12 +23,13 @@ git pull
 make wazuh-passwords          # first time; refuses if any key is already set
 make wazuh-passwords FORCE=1  # later rotations: replaces all of them
 git diff --stat               # only config/secrets/homelab.enc.yaml changes
-git commit -am "rotate wazuh passwords" && git push
+git add ../config/secrets/homelab.enc.yaml
+git commit -m "rotate wazuh passwords" && git push
 ```
 
 The script (`scripts/wazuh/set-passwords.sh`) makes random 32-character
 passwords, bcrypt hashes (cost 12, via `htpasswd` or python `bcrypt`) and
-writes them with `sops set`. It prints no values.
+writes them with `sops set`, which needs sops 3.9 or later (`brew upgrade sops`; the script checks). It works from any folder and prints no values.
 
 ## What happens on the next ArgoCD sync
 
