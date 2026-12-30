@@ -1,0 +1,16 @@
+apiVersion: v2
+name: descheduler
+description: Moves pods off busy nodes so the scheduler can spread them out again
+
+type: application
+
+version: 0.1.0
+
+# Descheduler's minor version tracks the Kubernetes minor version (cluster is 1.32).
+# Bump together with Kubernetes.
+appVersion: "0.32.2"
+
+dependencies:
+- name: descheduler
+  version: 0.32.2
+  repository: https://kubernetes-sigs.github.io/descheduler/

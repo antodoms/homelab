@@ -40,6 +40,13 @@ kube-prometheus-stack:
 
   prometheus:
     prometheusSpec:
+      # Sized from real use (7-day peak ~224m CPU / 1.4Gi), so the scheduler
+      # and the descheduler count Prometheus. No limit: an OOM kill would lose
+      # the WAL replay time.
+      resources:
+        requests:
+          cpu: 200m
+          memory: 1536Mi
       ## Prometheus StorageSpec for persistent data on AWS EBS
       ## ref: https://github.com/prometheus-operator/prometheus-operator/blob/main/Documentation/user-guides/storage.md
       ##

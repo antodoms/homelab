@@ -155,6 +155,12 @@ logging:
   enable: true
   createNamespace: true
 
+# Descheduler - evicts a few pods from busy nodes every 10 min so the scheduler
+# spreads them out again (e.g. after a node was off). Skips pods with volumes.
+descheduler:
+  enable: true
+  createNamespace: true
+
 # Reloader - restarts workloads when referenced Secrets/ConfigMaps change
 # (wazuh pods load cert-manager certs only at startup)
 reloader:
