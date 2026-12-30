@@ -98,7 +98,7 @@ be down at the same time.
    talosctl -n <talos-worker-06 address> shutdown
    ```
 
-   The node address is in config/vars/homelab.json. The Mayastor etcd pod
+   (`kubectl get node talos-worker-06 -o wide` shows the address.) The Mayastor etcd pod
    on that node stays Pending; that's expected.
 3. Shut the server down: Proxmox UI, hp-z-server-b, Shutdown. VM 303 is the
    only guest on it.

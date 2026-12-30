@@ -48,6 +48,7 @@ check_zpool() { # host
 
 basic_checks() {
   need kubectl talosctl terraform jq ssh curl
+  [ -n "$PVE_SSH" ] || need sops
   kubectl get --raw /readyz --request-timeout=15s >/dev/null 2>&1 \
     || die "kubectl can't reach the cluster from $(pwd). Run this from proxmox-talos (make storage-...)."
   ok "kubectl reaches the cluster"
@@ -117,7 +118,7 @@ cmd_disks() {
   basic_checks
   local n host vmid ip cfg
   for n in "$@"; do
-    host="$(node_field "$n" node)"; vmid="$(node_field "$n" vm_id)"; ip="$(node_field "$n" address)"
+    host="$(node_field "$n" node)"; vmid="$(node_field "$n" vm_id)"; ip="$(node_ip "$n")"
     log "Local disk for $n (VM $vmid on $host)"
     check_zpool "$host"
     cfg="$(pve get "/nodes/$host/qemu/$vmid/config" --output-format json 2>/dev/null | grep '^{')"
