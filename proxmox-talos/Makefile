@@ -1,6 +1,6 @@
 ONESHELL:
 .SHELL := /bin/bash
-.PHONY: apply apply-unguarded output refresh apply plan prep destroy consolidate-1 consolidate-2 consolidate-3 storage-disks storage-move storage-retire-nas
+.PHONY: apply apply-unguarded output refresh apply plan prep destroy consolidate-1 consolidate-2 consolidate-3 storage-disks storage-move storage-retire-nas wazuh-passwords
 BOLD=$(shell tput bold)
 RED=$(shell tput setaf 1)
 GREEN=$(shell tput setaf 2)
@@ -125,3 +125,7 @@ storage-move: prep ## Move one node's Mayastor data from the NAS pool to its loc
 
 storage-retire-nas: prep ## After retireNasPools is merged: detach and delete the NAS pool disks
 	@../scripts/storage/storage.sh retire-nas
+
+# Wazuh: replace the chart-default passwords in SOPS (docs/wazuh.md).
+wazuh-passwords: ## Put random Wazuh passwords + hashes into the SOPS file (FORCE=1 to rotate)
+	@FORCE="$(FORCE)" ../scripts/wazuh/set-passwords.sh
