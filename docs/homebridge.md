@@ -50,30 +50,45 @@ Do this only when all Mayastor volumes are Online.
 
    You should see `config.json`, `persist` and `accessories`. If not, stop here.
 
-3. Still on hp-gpu: stop Homebridge in the container, copy the data, and keep
-   the container off. From here until step 5 HomeKit accessories show "No
-   Response"; that is expected.
+3. Still on hp-gpu: stop Homebridge in the container and keep it off. From
+   here until step 6 HomeKit accessories show "No Response"; that is expected.
 
    ```sh
    pct exec 105 -- systemctl disable --now homebridge
-   pct exec 105 -- tar czf - -C /var/lib/homebridge --exclude=./node_modules . > /root/homebridge-105.tgz
-   ls -lh /root/homebridge-105.tgz
+   ```
+
+4. On the Mac, stream the folder straight into a private backup file. Nothing
+   is written on hp-gpu. The file holds the UI login, any plugin passwords or
+   tokens in `config.json`, and the HomeKit pairing keys (`persist/`): anyone
+   with it can control your accessories, so keep it private and out of the repo
+   folder.
+
+   ```sh
+   umask 077
+   mkdir -p -m 700 ~/homelab-backups/homebridge
+   ssh root@<hp-gpu> 'pct exec 105 -- tar czf - -C /var/lib/homebridge --exclude=./node_modules .' \
+     > ~/homelab-backups/homebridge/homebridge-105.tgz
+   ls -l ~/homelab-backups/homebridge/                 # -rw------- only
+   tar tzf ~/homelab-backups/homebridge/homebridge-105.tgz | grep -E 'config.json|persist/' | head
+   ```
+
+   If `ssh` from the Mac to hp-gpu doesn't work, run the tar in the hp-gpu
+   shell instead with `umask 077` first and `> /root/homebridge-105.tgz`, copy
+   it with `scp` into the same folder, and delete it on hp-gpu with
+   `rm /root/homebridge-105.tgz` once Homebridge works in the cluster.
+
+5. Back on hp-gpu, switch the container off for good:
+
+   ```sh
    pct shutdown 105
    pct set 105 --onboot 0
    ```
 
-4. On the Mac, fetch the copy (keep it as the backup):
-
-   ```sh
-   mkdir -p ~/homelab-backups
-   scp root@<hp-gpu>:/root/homebridge-105.tgz ~/homelab-backups/
-   ```
-
-5. Copy it into the waiting pod and let it start:
+6. On the Mac, copy the backup into the waiting pod and let it start:
 
    ```sh
    POD=$(kubectl -n homebridge get pod -l app.kubernetes.io/name=homebridge -o name)
-   kubectl -n homebridge exec -i $POD -c wait-for-migration -- tar xzf - -C /homebridge < ~/homelab-backups/homebridge-105.tgz
+   kubectl -n homebridge exec -i $POD -c wait-for-migration -- tar xzf - -C /homebridge < ~/homelab-backups/homebridge/homebridge-105.tgz
    kubectl -n homebridge exec $POD -c wait-for-migration -- sh -c 'ls -la /homebridge && touch /homebridge/.migrated'
    kubectl -n homebridge logs -f $POD -c homebridge
    ```
@@ -81,12 +96,35 @@ Do this only when all Mayastor volumes are Online.
    The first start reinstalls the plugins (a few minutes). Done when the log
    says Homebridge is running and the accessories respond in the Home app.
 
-6. If `config.json` pins a network interface (`"bind"` in `bridge`, or an
+7. If `config.json` pins a network interface (`"bind"` in `bridge`, or an
    `mdns` interface) from the container, such as `eth0`, remove it in the UI:
    the Talos nodes' interfaces have other names.
 
 Container 105 stays on hp-gpu, switched off, until it is deleted in a separate
-step.
+step. It still holds the same data, so it needs the same care as the backup.
+
+## Sensitive data
+
+- **Nothing goes to Git.** `config.json`, the UI login (`auth.json`), plugin
+  credentials and the pairing keys (`persist/`) only live on the volume and in
+  the private backup file. SOPS doesn't fit here: the Homebridge UI rewrites
+  `config.json` whenever a setting changes.
+- **On the volume** the data is stored unencrypted on the Mayastor disks, like
+  every other app's volume. Anyone who can `kubectl exec` into the namespace
+  can read it. The read-only claude-agent can't (it has no exec).
+- **Logs:** Homebridge prints the setup code (PIN) and the setup link
+  (`X-HM://...`) at every start. Alloy masks both, and Matter pairing codes,
+  for the `homebridge` namespace before the logs reach Loki
+  (`addons/logging/values.yaml`). `kubectl logs` and `/homebridge/homebridge.log`
+  still show them. Once the bridge is paired, the code alone can't add a new
+  controller.
+- **UI on the node's address:** with the node's network, the UI also answers
+  over plain HTTP on port 8581 of the node's own address, next to the HTTPS
+  route. That is the same as the container did before. Closing it would need
+  the Talos host firewall on all three nodes set to block by default, with
+  rules for etcd, the API, kubelet, Mayastor and everything else, which is a
+  large change for one port. Instead keep a strong UI password, and use the
+  HTTPS address.
 
 ## Going back to the container
 
