@@ -2,14 +2,17 @@
 # to talos-worker-02. ROCm dropped Polaris, so Ollama uses its Vulkan backend,
 # which ships in the standard image. Setup steps: docs/ollama-gpu.md.
 
-# Exposes /dev/dri/renderD* as the resource squat.ai/gpu. Only a node with a
-# real GPU driver (amdgpu) has a render node, so only worker-02 advertises one
-# and the Ollama pod lands there.
+# Exposes /dev/dri/renderD* as the resource devic.es/gpu (the plugin's
+# default --domain is devic.es). Only a node with a real GPU driver (amdgpu)
+# has a render node, so only worker-02 advertises one.
 devicePlugin:
   image: squat/generic-device-plugin@sha256:53898d86f5924e28739db357e2bfb08c48556cb2a52da1bf43d3a3d0c7b4ca48
 
 ollama:
   image: ollama/ollama:0.40.26
+  # The GPU and the local model store are both on worker-02.
+  nodeSelector:
+    kubernetes.io/hostname: talos-worker-02
   # Default context for every model. 8192 keeps an 8B model and its KV cache
   # inside 8 GB of VRAM; raise per request with num_ctx if needed.
   contextLength: 8192

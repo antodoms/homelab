@@ -29,6 +29,8 @@ spec:
       labels:
         app.kubernetes.io/name: ollama
     spec:
+      nodeSelector:
+        {{- toYaml .Values.ollama.nodeSelector | nindent 8 }}
       # The image runs as root; the GPU render node is root-owned on Talos.
       securityContext:
         seccompProfile:
@@ -69,7 +71,7 @@ spec:
               {{- toYaml .Values.ollama.resources.requests | nindent 14 }}
             limits:
               {{- toYaml .Values.ollama.resources.limits | nindent 14 }}
-              squat.ai/gpu: 1
+              devic.es/gpu: 1
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:
