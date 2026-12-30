@@ -34,6 +34,18 @@ it inside the cluster.
   with `librechat.oidc.allowedEmail` (`OPENID_REQUIRED_ROLE`, path `email`,
   token kind `userinfo`). Any other Zoho account is refused before an account
   is created. The match is exact, so use the email exactly as Zoho shows it.
+- More people: make `allowedEmail` a list (or a comma-separated string).
+  Each listed person signs in with their own Zoho account; their LibreChat
+  account is made on their first sign-in. Removing an email stops new
+  sign-ins at once; a session already open lasts until it expires.
+
+  ```yaml
+  librechat:
+    oidc:
+      allowedEmail:
+        - <first email>
+        - <second email>
+  ```
 
 ## Setup (once)
 
