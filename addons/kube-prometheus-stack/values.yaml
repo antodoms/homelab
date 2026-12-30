@@ -54,8 +54,18 @@ kube-prometheus-stack:
 
   alertmanager:
     config:
+      # The Telegram receiver and route.receiver come from SOPS
+      # (config/secrets/homelab.enc.yaml). A child route below that names no
+      # receiver inherits route.receiver, so it goes to Telegram.
+      #
+      # Policy: Telegram gets causes, not symptoms. Only critical alerts and
+      # an allowlist of warnings that need someone to act (crashloops, nodes
+      # down, disks failing or full, certs expiring, Falco Error+) notify.
+      # Everything else (CPU/memory/IO usage, throttling, replica mismatches,
+      # rollout lag, ...) goes to "null": still visible in the Alertmanager UI
+      # and Grafana, just no message. To get messages for another warning, add
+      # its alertname to the allowlist route.
       route:
-        # No notification channel yet; alerts are visible in the Alertmanager UI
         receiver: "null"
         group_by: [alertname, namespace, severity]
         group_wait: 30s
@@ -63,18 +73,32 @@ kube-prometheus-stack:
         repeat_interval: 4h
         routes:
           - matchers:
-              - severity = "info"
+              - severity =~ "info|information|none"
             receiver: "null"
           - matchers:
               - alertname = "Watchdog"
             receiver: "null"
-          # Mayastor's io-engine busy-polls its pinned cores, so it always
-          # runs at its CPU limit; throttling there is expected, not actionable.
+          # Throttling is a symptom (a CPU limit doing its job); Mayastor's
+          # io-engine busy-polls and is always at its limit.
           - matchers:
               - alertname = "CPUThrottlingHigh"
-              - namespace = "openebs"
-              - container = "io-engine"
             receiver: "null"
+          # Falco: only Error and above notify; Warning stays in Loki/Wazuh.
+          - matchers:
+              - source = "falco"
+              - priority !~ "(?i)error|critical|alert|emergency"
+            receiver: "null"
+          - matchers:
+              - source = "falco"
+          - matchers:
+              - severity = "critical"
+          # Warnings that point at a cause and need action. Reminded daily.
+          - matchers:
+              - severity = "warning"
+              - alertname =~ "KubePodCrashLooping|KubeContainerWaiting|KubeJobFailed|KubeNodeNotReady|KubeNodeUnreachable|KubeNodePressure|KubeNodeEviction|KubeNodeReadinessFlapping|KubePersistentVolumeFillingUp|KubePersistentVolumeInodesFillingUp|KubePersistentVolumeErrors|NodeFilesystemAlmostOutOfSpace|NodeFilesystemAlmostOutOfFiles|NodeRAIDDegraded|NodeRAIDDiskFailure|NodeClockNotSynchronising|KubeClientCertificateExpiration|KubeletClientCertificateExpiration|KubeletServerCertificateExpiration|KubeletClientCertificateRenewalErrors|KubeletServerCertificateRenewalErrors|Proxmox.+"
+            repeat_interval: 24h
+          # Everything else: no message.
+          - receiver: "null"
       receivers:
         - name: "null"
       inhibit_rules:
