@@ -1,5 +1,6 @@
 terraform {
-  required_version = ">= 1.6"
+  # 1.7+ for the removed blocks in talosconfig.tf
+  required_version = ">= 1.7"
 
   backend "s3" {}
 
@@ -12,7 +13,10 @@ terraform {
     # see https://github.com/siderolabs/terraform-provider-talos
     talos = {
       source = "siderolabs/talos"
-      version = "0.11.0"
+      # 0.12.0 adds talos_machine (config + OS image). Pinned exactly: talos_machine
+      # is new and its upgrade logic changes between releases; read the
+      # changelog before bumping (docs/talos-terraform.md).
+      version = "0.12.0"
     }
 
     helm = {
