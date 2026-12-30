@@ -1,0 +1,63 @@
+# UniFi Network Application: the controller for the two UniFi access points,
+# moved here from LXC container 107 on hp-gpu. Setup and cut-over:
+# docs/unifi.md.
+#
+# The UniFi software itself is Ubiquiti's (free, closed source); there is no
+# open-source replacement that can manage the APs. MongoDB is SSPL, the same
+# as LibreChat's and MediaFusion's.
+#
+# Values from config/secrets/homelab.enc.yaml (SOPS), merged on top of this
+# file by helm-secrets. Rendering fails with a clear message until they are set:
+#   network.unifi_ip            the fixed MetalLB address the APs inform to
+#                               (one free address inside cluster_lb_ip_range)
+#   unifi.secrets.mongoRootPassword / mongoPassword
+#                               random hex strings (openssl rand -hex 24)
+unifi:
+  image: lscr.io/linuxserver/unifi-network-application:10.6.111-ls161
+  # Overridden by the ArgoCD Application with unifi.<ingressDomain>.
+  hostname: unifi.homelab.home
+  timezone: Australia/Melbourne
+
+  secrets:
+    mongoRootPassword: ""
+    mongoPassword: ""
+
+  # Java heap in MB (MEM_LIMIT / MEM_STARTUP of the image). Two APs need far
+  # less than the default; 1024 leaves room for the UI.
+  javaMemoryMB: 1024
+
+  # /config: the UniFi data dir (keystore, system.properties, autobackups).
+  # The devices and settings live in MongoDB; this is small.
+  storage:
+    storageClassName: mayastor-sc
+    size: 5Gi
+
+  resources:
+    requests:
+      cpu: 100m
+      memory: 768Mi
+    limits:
+      memory: 1536Mi
+
+mongodb:
+  # UniFi 9.0+ supports MongoDB up to 8.0 (linuxserver docs). Same image as
+  # LibreChat's. Mongo 5+ needs AVX; the Talos VMs use cpu_type "host".
+  image: mongo:8.0.40
+  storage:
+    # Device adoption keys and all settings: Mayastor's 3 copies.
+    storageClassName: mayastor-sc
+    size: 5Gi
+  resources:
+    requests:
+      cpu: 50m
+      memory: 256Mi
+    limits:
+      memory: 1Gi
+
+httproute:
+  parentRefs:
+  - group: gateway.networking.k8s.io
+    kind: Gateway
+    name: homelab-gateway
+    namespace: envoy-gateway-system
+    sectionName: https

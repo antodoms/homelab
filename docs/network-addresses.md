@@ -13,6 +13,7 @@ network:
   cluster_vip: "<Talos API VIP>"            # cluster endpoint is https://<vip>:6443
   cluster_lb_ip_range: "<first>-<last>"     # MetalLB pool
   nfs_server: "<NAS>"                       # media / backups NFS server
+  unifi_ip: "<one address in the pool>"     # UniFi controller for the APs
   node_addresses:                           # one entry per node in config/vars/homelab.json
     talos-worker-00: "<ip>"
     talos-worker-02: "<ip>"
@@ -29,6 +30,7 @@ Edit with `sops config/secrets/homelab.enc.yaml`.
 | Value | Read by |
 |-------|---------|
 | `network.*` | Terraform (`proxmox-talos/data.tf`): Talos machine configs, Proxmox cloud-init, ArgoCD bootstrap values (MetalLB pool, NFS server, Mayastor nodes). |
+| `network.unifi_ip` | ArgoCD `unifi` app (helm-secrets value file): fixed MetalLB address the access points inform to (docs/unifi.md). |
 | `adguard.config.localDnsServer` | ArgoCD `adguard` app (helm-secrets value file). The chart fails to render without it, so ArgoCD keeps the running config. |
 | `proxmox_url` | Terraform, and `scripts/consolidate/lib.sh` (SSH host for `pvesh` unless `PVE_SSH` is set). |
 

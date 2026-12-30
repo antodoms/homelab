@@ -11,6 +11,11 @@ gateway-helm:
     envoyGateway:
       gateway:
         controllerName: gateway.envoyproxy.io/gatewayclass-controller
+      # Backend lets an HTTPRoute talk HTTPS to a pod with a self-signed
+      # certificate (tls.insecureSkipVerify). Used by addons/unifi, whose UI
+      # is HTTPS-only.
+      extensionApis:
+        enableBackend: true
       provider:
         type: Kubernetes
         kubernetes:

@@ -1,0 +1,39 @@
+{{- if and (.Values.unifi) (.Values.unifi.enable) -}}
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: unifi
+  namespace: {{ .Values.argoNamespace | default "argocd" }}
+  finalizers:
+  - resources-finalizer.argocd.argoproj.io
+spec:
+  project: {{ .Values.argoProject | default "default" }}
+  source:
+    repoURL: {{ .Values.repoUrl }}
+    path: addons/unifi
+    targetRevision: {{ .Values.targetRevision }}
+    helm:
+      valueFiles:
+        # SOPS-encrypted secrets (MongoDB passwords, the devices address)
+        # decrypted at render time by helm-secrets on the repo-server, same
+        # single-source relative-path pattern as wazuh.yaml.
+        - secrets://../../config/secrets/homelab.enc.yaml
+      parameters:
+      - name: unifi.hostname
+        value: unifi.{{ .Values.ingressDomain }}
+  destination:
+    server: {{ .Values.destinationServer | default "https://kubernetes.default.svc" }}
+    namespace: unifi
+  syncPolicy:
+    syncOptions:
+    - CreateNamespace={{ .Values.unifi.createNamespace }}
+    automated:
+      selfHeal: true
+      prune: true
+    retry:
+      limit: 1
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 1m
+{{- end -}}
