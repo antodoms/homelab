@@ -2,9 +2,13 @@ wazuh:
   # Wazuh Manager
   wazuh:
     master:
-      # Certs are mounted with subPath and only read at startup; restart on renewal
+      # Certs are mounted with subPath and only read at startup; restart on renewal.
+      # Credentials are env vars, also only read at startup: indexer-cred
+      # (filebeat's admin login), wazuh-api-cred (the entrypoint sets the
+      # wazuh-wui API password from it on every start) and wazuh-authd-pass.
+      # Passwords come from SOPS (docs/wazuh.md); a change restarts the manager.
       annotations:
-        secret.reloader.stakater.com/reload: "filebeat-tls"
+        secret.reloader.stakater.com/reload: "filebeat-tls,indexer-cred,wazuh-api-cred,wazuh-authd-pass"
       resources:
         limits:
           cpu: "1"
@@ -147,6 +151,20 @@ wazuh:
       requests:
         cpu: 500m
         memory: 2Gi
+    # The chart's securityadmin Job (pushes internal_users/config/roles from
+    # the ConfigMap into the security index) is a Helm post-install hook,
+    # which ArgoCD runs as PostSync, i.e. only once every resource is
+    # Healthy. A login change that breaks the dashboard therefore can never
+    # be fixed through Git. Run it in the Sync phase instead, so every sync
+    # reapplies the Git security config. Keep it in wave 0 with everything
+    # else: a later wave waits for wave 0 (incl. the dashboard) to be Healthy,
+    # which deadlocks the same way. Within a wave ArgoCD applies ConfigMaps
+    # before Jobs, so the Job mounts the new config; it retries
+    # (backoffLimit 6) while the indexer is still starting.
+    job:
+      annotations:
+        argocd.argoproj.io/hook: Sync
+        argocd.argoproj.io/hook-delete-policy: BeforeHookCreation,HookSucceeded
     env:
       OPENSEARCH_JAVA_OPTS: "-Xms1g -Xmx1g -Dlog4j2.formatMsgNoLookups=true"
     storageSize: 5Gi
@@ -178,6 +196,8 @@ wazuh:
       # (kibanaro/logstash/readall ship with publicly known passwords and
       # basicAuth login is enabled), plus a read-only "grafana" user whose
       # bcrypt hash comes from SOPS (wazuh.indexer.grafanaReader.passwordHash).
+      # The admin and kibanaserver hashes come from SOPS too
+      # (indexer.cred / dashboard.cred, set by `make wazuh-passwords`).
       # It gets read access through the readall users: ["*"] mapping below.
       internalUsers: |-
         ---
@@ -338,8 +358,11 @@ wazuh:
   # Wazuh Dashboard (OpenSearch Dashboards)
   dashboard:
     replicas: 1
+    # Restart on cert renewal and on a password change (docs/wazuh.md): the
+    # kibanaserver login (dashboard-cred) and the API login (wazuh-api-cred)
+    # are env vars read at startup.
     annotations:
-      secret.reloader.stakater.com/reload: "dashboard-tls"
+      secret.reloader.stakater.com/reload: "dashboard-tls,dashboard-cred,indexer-cred,wazuh-api-cred"
     resources:
       limits:
         cpu: "1"
@@ -380,9 +403,20 @@ wazuh:
     # backend role (Zoho tokens carry no roles claim), so admin emails map to
     # all_access via the chart knob. basicAuth stays enabled (chart default)
     # as the break-glass local login.
+    # Password (basic) logins must be checked before OIDC. The indexer tries
+    # auth domains in order and, with OIDC first (chart default order 1 vs
+    # basic 4), it stopped after the OIDC domain and answered 401 for every
+    # basic login, including the dashboard's own kibanaserver user and the
+    # manager's filebeat admin user. Basic goes first and doesn't challenge,
+    # so requests without a Basic header fall through to OIDC.
+    basicAuth:
+      enabled: true
+      order: 0
+      challenge: false
     sso:
       oidc:
         enabled: true
+        order: 1
         url: https://accounts.zoho.com/.well-known/openid-configuration
         logoutUrl: https://accounts.zoho.com/logout
         baseRedirectUrl: https://wazuh.homelab.home

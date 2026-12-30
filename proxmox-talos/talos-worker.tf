@@ -1,5 +1,5 @@
 data "talos_machine_configuration" "worker" {
-  count = length(local.worker_nodes)
+  for_each = { for n in local.worker_nodes : n.hostname => n }
   cluster_name       = local.cluster_name
   cluster_endpoint   = local.cluster_endpoint
   machine_secrets    = talos_machine_secrets.this.machine_secrets
@@ -10,36 +10,16 @@ data "talos_machine_configuration" "worker" {
   docs               = false
   config_patches = [
     yamlencode(local.common_machine_config),
+    yamlencode(local.storage_node_machine_config),
     yamlencode({
       machine = {
         install = {
+          # Talos lives on scsi0 (/dev/sda). /dev/sdb is the Mayastor pool disk
+          # and must never be the install target (upgrades write to this disk).
           disk = "/dev/sda"
-          disk = "/dev/sdb"
-        }
-        sysctls = {
-          "vm.nr_hugepages" = "1024"
-        }
-        nodeLabels = {
-          "openebs.io/engine" = "mayastor"
-        }
-        kubelet = {
-          extraMounts = [
-            {
-              destination = "/var/openebs"
-              type = "bind"
-              source = "/var/openebs"
-              options = ["bind", "rshared", "rw"]
-            },
-            {
-              destination = "/var/local"
-              type = "bind"
-              source = "/var/local"
-              options = ["bind", "rshared", "rw"]
-            }
-          ]
         }
         network = {
-          hostname = local.worker_nodes[count.index].hostname
+          hostname = each.value.hostname
           nameservers = [
             local.gateway_ip
           ]
@@ -48,7 +28,7 @@ data "talos_machine_configuration" "worker" {
               interface = "eth0"
               dhcp      = false
               addresses = [
-                "${local.worker_nodes[count.index].address}/24"
+                "${each.value.address}/24"
               ]
             }
           ]

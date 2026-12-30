@@ -1,0 +1,5 @@
+
+# etcd snapshots written by scripts/consolidate
+/k8s-etcd-*.db
+/mayastor-etcd-*.db
+/terraform-state-before-moves-*.tfstate

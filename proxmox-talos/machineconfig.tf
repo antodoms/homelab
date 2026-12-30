@@ -54,3 +54,34 @@ locals {
     }
   }
 }
+locals {
+  # Mayastor io-engine requirements: 2MiB hugepages (2GiB total), the engine
+  # label the DaemonSet selects on, and the host paths it bind-mounts.
+  # Applied to every worker and to control plane nodes with "storage": true.
+  storage_node_machine_config = {
+    machine = {
+      sysctls = {
+        "vm.nr_hugepages" = "1024"
+      }
+      nodeLabels = {
+        "openebs.io/engine" = "mayastor"
+      }
+      kubelet = {
+        extraMounts = [
+          {
+            destination = "/var/openebs"
+            type        = "bind"
+            source      = "/var/openebs"
+            options     = ["bind", "rshared", "rw"]
+          },
+          {
+            destination = "/var/local"
+            type        = "bind"
+            source      = "/var/local"
+            options     = ["bind", "rshared", "rw"]
+          }
+        ]
+      }
+    }
+  }
+}

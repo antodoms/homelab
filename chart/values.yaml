@@ -68,6 +68,15 @@ localPathStorage:
 openebs:
   enable: true
   createNamespace: true
+  # Moving Mayastor off the NAS (docs/storage-local-disks.md). The list of
+  # storage nodes (workers) comes from Terraform; these are merged with it.
+  # Nodes whose local scsi2 disk is attached and get pool-local-<hostname>.
+  # talos-worker-06 (hp-z-server-b) waits until its ZFS mirror is repaired.
+  localPoolNodes:
+    - talos-worker-00
+    - talos-worker-02
+  # Set to true once every volume has left the NAS pools (last step).
+  retireNasPools: false
 
 # uses kube-system namespace
 talosCcm:
@@ -126,6 +135,18 @@ claudeAgent:
 # HolmesGPT - AI troubleshooting agent with an in-cluster llama.cpp model;
 # claude-agent queries it instead of reading logs directly
 holmesgpt:
+  enable: true
+  createNamespace: true
+
+# Ollama - LLM server on the RX 470 passed through to talos-worker-02 (Vulkan);
+# see docs/ollama-gpu.md for the Proxmox and Talos steps it needs first
+ollama:
+  enable: true
+  createNamespace: true
+
+# LibreChat: chat page for Ollama at https://ai.<ingressDomain>, Zoho sign-in.
+# Needs its SOPS keys first: see docs/librechat.md
+librechat:
   enable: true
   createNamespace: true
 

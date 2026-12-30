@@ -1,7 +1,7 @@
 locals {
   vm_master_nodes = {
     for id in range(0,length(local.master_nodes) ) : "${id}" => {
-        vm_id = sum([200,id])
+        vm_id = try(local.master_nodes[id].vm_id, sum([200,id]))
         node_name = local.master_nodes[id].hostname
         clone_target = "talos-${local.talos_version}-cloud-init-template"
         node_cpu_cores = local.master_nodes[id].cpu
@@ -18,7 +18,7 @@ locals {
 
   vm_worker_nodes = {
     for id in range(0,length(local.worker_nodes) ) : "${id}" => {
-        vm_id = sum([300,id])
+        vm_id = try(local.worker_nodes[id].vm_id, sum([300,id]))
         node_name = local.worker_nodes[id].hostname
         clone_target = "talos-${local.talos_version}-cloud-init-template"
         node_cpu_cores = local.worker_nodes[id].cpu

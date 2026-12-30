@@ -27,7 +27,10 @@ spec:
     tls:
       mode: Terminate
       certificateRefs:
-      - kind: Secret
+      # group is spelled out: the CRD defaults it to "" on the live object, and
+      # leaving it out made ArgoCD report the Gateway as permanently OutOfSync.
+      - group: ""
+        kind: Secret
         name: homelab-gateway-tls
   infrastructure:
     parametersRef:

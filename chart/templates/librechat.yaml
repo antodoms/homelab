@@ -1,0 +1,39 @@
+{{- if and (.Values.librechat) (.Values.librechat.enable) -}}
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: librechat
+  namespace: {{ .Values.argoNamespace | default "argocd" }}
+  finalizers:
+  - resources-finalizer.argocd.argoproj.io
+spec:
+  project: {{ .Values.argoProject | default "default" }}
+  source:
+    repoURL: {{ .Values.repoUrl }}
+    path: addons/librechat
+    targetRevision: {{ .Values.targetRevision }}
+    helm:
+      valueFiles:
+        # SOPS-encrypted secrets (Zoho OIDC client, allowed email, app keys)
+        # decrypted at render time by helm-secrets on the repo-server, same
+        # single-source relative-path pattern as wazuh.yaml.
+        - secrets://../../config/secrets/homelab.enc.yaml
+      parameters:
+      - name: librechat.hostname
+        value: ai.{{ .Values.ingressDomain }}
+  destination:
+    server: {{ .Values.destinationServer | default "https://kubernetes.default.svc" }}
+    namespace: librechat
+  syncPolicy:
+    syncOptions:
+    - CreateNamespace={{ .Values.librechat.createNamespace }}
+    automated:
+      selfHeal: true
+      prune: true
+    retry:
+      limit: 1
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 1m
+{{- end -}}

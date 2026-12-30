@@ -492,7 +492,7 @@ GW_IP=$(kubectl -n envoy-gateway-system get svc -o jsonpath='{.items[?(@.spec.ty
 echo "$GW_IP"
 curl -sk --resolve fleet.homelab.home:443:"$GW_IP" https://fleet.homelab.home/setup -o /dev/null -w '%{http_code}\n'
 ```
-Expected: a 10.30.0.50-100 address; HTTP `200`. Then from a LAN machine confirm DNS: `nslookup fleet.homelab.home` should return the same IP (AdGuard rewrites are runtime config — if it does not resolve, add a rewrite for `fleet.homelab.home` → `$GW_IP` in the AdGuard admin UI, or a wildcard `*.homelab.home` if not already present).
+Expected: an address from the MetalLB pool; HTTP `200`. Then from a LAN machine confirm DNS: `nslookup fleet.homelab.home` should return the same IP (AdGuard rewrites are runtime config — if it does not resolve, add a rewrite for `fleet.homelab.home` → `$GW_IP` in the AdGuard admin UI, or a wildcard `*.homelab.home` if not already present).
 
 - [ ] **Step 6: Write `docs/fleet-device-enrollment.md`**
 
