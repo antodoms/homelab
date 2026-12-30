@@ -9,7 +9,7 @@ to talos-worker-02 (VM 302), and `addons/ollama` runs Ollama on it.
 - Talos needs the `siderolabs/amdgpu` system extension (driver modules and
   firmware, available since Talos 1.9). The CPU is Intel, so no `amd-ucode`.
 - `generic-device-plugin` (kube-system) advertises every `/dev/dri/renderD*`
-  as `squat.ai/gpu`. Only a node with a real GPU driver has a render node, so
+  as `devic.es/gpu` (the plugin's default domain). Only a node with a real GPU driver has a render node, so
   only worker-02 has one and the Ollama pod lands there by itself.
 - Models live on an `openebs-hostpath` volume on worker-02's system disk
   (re-downloadable, so not on Mayastor). `pull-models` pulls `ollama.models` from values.yaml on start.
@@ -117,11 +117,14 @@ and in the cluster:
 
 ```sh
 talosctl -n "$NODE" dmesg | grep -i amdgpu | tail
-kubectl get node talos-worker-02 -o jsonpath='{.status.allocatable.squat\.ai/gpu}'   # 1
+kubectl get node talos-worker-02 -o jsonpath='{.status.allocatable.devic\.es/gpu}'   # 1
 ```
 
-If the card doesn't come back after a VM restart (AMD cards can fail to
-reset), restart the host.
+When VM 302 starts, the host logs `failed to reset PCI device 0000:02:00.0`.
+Polaris has no clean function reset; on the first VM start after a host boot
+the card still came up fine in Talos (2026-12-30). Restarting only the VM
+(not the host) is untested: if amdgpu then fails in `talosctl dmesg` or
+`/dev/dri/renderD128` is missing, restart the host.
 
 ### 3. Ollama
 
