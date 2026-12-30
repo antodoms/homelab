@@ -1,4 +1,4 @@
-# LibreChat: a chat page for the Ollama server in the ollama namespace,
+# LibreChat: a chat page for the shared llama.cpp server (addons/llama-cpp),
 # at https://ai.homelab.home, signed in with Zoho. Setup: docs/librechat.md.
 #
 # Secrets come from config/secrets/homelab.enc.yaml (SOPS) under the same
@@ -29,12 +29,13 @@ librechat:
     sessionSecret: ""
     mongoPassword: ""
 
-  ollama:
+  llm:
     # Cluster-internal only; it has no login of its own.
-    baseURL: http://ollama.ollama.svc.cluster.local:11434/v1/
-    # Shown first; others are listed from Ollama's /api/tags.
+    baseURL: http://llama-cpp.llama-cpp.svc.cluster.local:8080/v1
+    # The server's --alias (addons/llama-cpp/values.yaml); also listed
+    # from its /v1/models.
     defaultModels:
-      - qwen3:8b
+      - qwen3-4b
 
   # Uploaded files and avatars.
   uploads:

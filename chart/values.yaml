@@ -132,19 +132,19 @@ claudeAgent:
   enable: true
   createNamespace: true
 
-# HolmesGPT - AI troubleshooting agent with an in-cluster llama.cpp model;
+# HolmesGPT - AI troubleshooting agent using the shared llama.cpp server;
 # claude-agent queries it instead of reading logs directly
 holmesgpt:
   enable: true
   createNamespace: true
 
-# Ollama - LLM server on the RX 470 passed through to talos-worker-02 (Vulkan);
-# see docs/ollama-gpu.md for the Proxmox and Talos steps it needs first
-ollama:
+# llama.cpp - shared LLM server for HolmesGPT and LibreChat on the RX 470
+# passed through to talos-worker-02 (Vulkan); see docs/llama-cpp-gpu.md
+llamaCpp:
   enable: true
   createNamespace: true
 
-# LibreChat: chat page for Ollama at https://ai.<ingressDomain>, Zoho sign-in.
+# LibreChat: chat page for llama.cpp at https://ai.<ingressDomain>, Zoho sign-in.
 # Needs its SOPS keys first: see docs/librechat.md
 librechat:
   enable: true

@@ -1,8 +1,9 @@
-# LibreChat: chat page for Ollama
+# LibreChat: chat page for the homelab LLM
 
 `addons/librechat` runs [LibreChat](https://github.com/danny-avila/LibreChat)
-(MIT licence) at **https://ai.homelab.home**, talking to the in-cluster Ollama
-(`addons/ollama`, see `docs/ollama-gpu.md`). Sign-in is Zoho only, and only
+(MIT licence) at **https://ai.homelab.home**, talking to the shared in-cluster
+llama.cpp server on the GPU (`addons/llama-cpp`, see `docs/llama-cpp-gpu.md`),
+the same one HolmesGPT uses. Sign-in is Zoho only, and only
 one Zoho email is let in.
 
 Why LibreChat and not Open WebUI: Open WebUI's own licence is not OSI-approved
@@ -22,7 +23,7 @@ DNS: `ai.homelab.home` must resolve to the gateway's address, like the other
 server, nothing to do; if each name is listed one by one, add `ai` the same
 way as `grafana`.
 
-The Ollama API itself stays a ClusterIP service with no route. LibreChat calls
+The llama.cpp API itself stays a ClusterIP service with no route. LibreChat calls
 it inside the cluster.
 
 ## Who can sign in
@@ -103,14 +104,17 @@ kubectl -n librechat get pods,pvc
 kubectl -n librechat logs deploy/librechat | tail -20
 ```
 
-Open https://ai.homelab.home, sign in with Zoho, pick **Ollama** and
-`qwen3:8b`.
+Open https://ai.homelab.home, sign in with Zoho, pick **llama.cpp** and
+`qwen3-4b`.
 
 ## Notes
 
-- One GPU, one request at a time (`OLLAMA_NUM_PARALLEL=1`), so conversation
-  titles are off: a title request would queue behind the answer.
-- The first message after 24 h idle waits ~15 s while Ollama loads the model.
+- One GPU, one request at a time (`--parallel 1`), shared with HolmesGPT, so
+  conversation titles are off: a title request would queue behind the answer.
+  A chat can also wait while HolmesGPT is mid-investigation.
+- llama.cpp keeps the model loaded all the time, so there is no load wait.
+- Chats from before the switch (2026-12-31) name `qwen3:8b` on the Ollama
+  endpoint; pick `qwen3-4b` on llama.cpp to continue them.
 - Chat history is in MongoDB on Mayastor (`mayastor-sc`, 3 copies); uploads
   on a small Mayastor volume too.
 - Mongo 5+ needs AVX. The Talos VMs use `cpu_type = "host"`. If the Mongo pod

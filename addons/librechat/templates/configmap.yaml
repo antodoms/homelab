@@ -11,25 +11,25 @@ data:
       socialLogins: ["openid"]
     endpoints:
       custom:
-        # The name "Ollama" turns on LibreChat's Ollama handling (model list
-        # from /api/tags). Ollama ignores the key.
-        - name: "Ollama"
-          apiKey: "ollama"
-          baseURL: {{ .Values.librechat.ollama.baseURL | quote }}
+        # OpenAI-style endpoint; the model list comes from /v1/models.
+        # llama.cpp has no key, so this one is ignored.
+        - name: "llama.cpp"
+          apiKey: "not-needed"
+          baseURL: {{ .Values.librechat.llm.baseURL | quote }}
           models:
-            default: {{ toJson .Values.librechat.ollama.defaultModels }}
+            default: {{ toJson .Values.librechat.llm.defaultModels }}
             fetch: true
           # One GPU, one request at a time: a separate title request would
           # queue behind the answer, so titles are off.
           titleConvo: false
-          modelDisplayLabel: "Ollama"
+          modelDisplayLabel: "Homelab GPU"
   # Plain settings; the secret ones are in the librechat Secret.
   DOMAIN_CLIENT: "https://{{ .Values.librechat.hostname }}"
   DOMAIN_SERVER: "https://{{ .Values.librechat.hostname }}"
   HOST: "0.0.0.0"
   PORT: "3080"
   CONFIG_PATH: /app/config/librechat.yaml
-  # Only the Ollama endpoint; no cloud providers.
+  # Only the llama.cpp endpoint; no cloud providers.
   ENDPOINTS: custom
   NO_INDEX: "true"
   # Envoy Gateway is the one proxy in front.

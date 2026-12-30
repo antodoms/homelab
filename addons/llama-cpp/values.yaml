@@ -1,0 +1,50 @@
+# One llama.cpp server on the AMD RX 470 (Polaris, 8 GB) in hp-z-server-a,
+# passed through to talos-worker-02. Both HolmesGPT and LibreChat use it
+# (OpenAI-style API at http://llama-cpp.llama-cpp.svc.cluster.local:8080/v1).
+# ROCm dropped Polaris, so this is the Vulkan build. Setup and checks:
+# docs/llama-cpp-gpu.md.
+
+# Exposes /dev/dri/renderD* as the resource devic.es/gpu (the plugin's
+# default --domain is devic.es). Only a node with a real GPU driver (amdgpu)
+# has a render node, so only worker-02 advertises one.
+devicePlugin:
+  image: squat/generic-device-plugin@sha256:53898d86f5924e28739db357e2bfb08c48556cb2a52da1bf43d3a3d0c7b4ca48
+
+llamaCpp:
+  # Same llama.cpp build HolmesGPT ran on CPU, Vulkan variant.
+  image: ghcr.io/ggml-org/llama.cpp:server-vulkan-b11749
+  # The GPU and the local model store are both on worker-02.
+  nodeSelector:
+    kubernetes.io/hostname: talos-worker-02
+  # Downloaded from Hugging Face on first start into the models volume.
+  # Qwen3-4B-Instruct-2507 (Apache-2.0, ~2.5 GB at Q4_K_M) handles tool
+  # calling, which HolmesGPT needs, and leaves room for a 32k context.
+  hfRepo: unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M
+  # The model name clients send (HolmesGPT: openai/<alias>).
+  alias: qwen3-4b
+  # VRAM budget (8 GB): weights ~2.5 GB + KV cache at q8_0 ~2.4 GB for
+  # 32768 tokens + ~0.5 GB buffers = ~5.5 GB. HolmesGPT's prompts (tool
+  # descriptions + tool output) need the 32k; keep in sync with
+  # OVERRIDE_MAX_CONTENT_SIZE in addons/holmesgpt/values.yaml.
+  # An 8B model (~5 GB) only fits with ctxSize 16384, too small for Holmes.
+  ctxSize: 32768
+  # q8_0 halves the KV cache against f16 with almost no quality loss. It
+  # needs flash attention, which the Vulkan backend has on every GPU.
+  cacheType: q8_0
+  # One request at a time: a second slot would split the 32k context in
+  # half. HolmesGPT and LibreChat queue behind each other.
+  parallel: 1
+  # CPU threads for the little work that stays on the CPU.
+  threads: 4
+  storage:
+    # Models are re-downloadable, so they go on the node's own system disk
+    # (OpenEBS LocalPV hostpath, /var/openebs/local) instead of 3 Mayastor
+    # copies over the network. The size isn't enforced.
+    storageClassName: openebs-hostpath
+    size: 40Gi
+  resources:
+    requests:
+      cpu: "1"
+      memory: 2Gi
+    limits:
+      memory: 8Gi

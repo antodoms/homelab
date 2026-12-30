@@ -28,7 +28,7 @@ flowchart TB
       storage["Storage<br/>OpenEBS Mayastor<br/>NFS (NAS)"]
       sec["Security<br/>Falco to Wazuh<br/>cert-manager<br/>trust-manager"]
       obs["Observability<br/>Prometheus, Grafana,<br/>Alertmanager<br/>Loki + Alloy<br/>OpenTelemetry, VPA"]
-      ai["AI<br/>Ollama (GPU)<br/>LibreChat<br/>HolmesGPT"]
+      ai["AI<br/>llama.cpp (GPU)<br/>LibreChat<br/>HolmesGPT"]
       apps["Applications<br/>Media server (*arr apps)<br/>AdGuard<br/>Claude agent<br/>CloudNativePG operator"]
     end
   end
@@ -143,9 +143,9 @@ Sign-in to ArgoCD, Grafana, Wazuh and LibreChat goes through Zoho SSO.
 
 | Component | Version | Description |
 |-----------|---------|-------------|
-| Ollama | 0.40.26 | LLM server on the RX 470 (Vulkan) on talos-worker-02 ([docs](docs/ollama-gpu.md)) |
-| LibreChat | v0.9.0 | Chat page for Ollama at `ai.homelab.home`, home network only ([docs](docs/librechat.md)) |
-| HolmesGPT | 0.45.0 | AI troubleshooting agent the Claude agent can query |
+| llama.cpp | b11749 | Shared LLM server for HolmesGPT and LibreChat on the RX 470 (Vulkan) on talos-worker-02 ([docs](docs/llama-cpp-gpu.md)) |
+| LibreChat | v0.9.0 | Chat page for llama.cpp at `ai.homelab.home`, home network only ([docs](docs/librechat.md)) |
+| HolmesGPT | 0.45.0 | AI troubleshooting agent the Claude agent can query, on the shared llama.cpp |
 | Claude agent | - | In-cluster Claude Code Remote Control server with read-only cluster access ([docs](docs/claude-agent.md)) |
 
 ### Data and applications
@@ -270,7 +270,7 @@ repo is public, so no server IPs go in Git.
 | [storage-local-disks.md](docs/storage-local-disks.md) | Moving Mayastor off the NAS |
 | [proxmox-disk-monitoring.md](docs/proxmox-disk-monitoring.md) | ZFS and disk alerts from the Proxmox hosts |
 | [hardware.md](docs/hardware.md) | Servers, RAM, disks, free slots |
-| [ollama-gpu.md](docs/ollama-gpu.md) | GPU passthrough and Ollama |
+| [llama-cpp-gpu.md](docs/llama-cpp-gpu.md) | GPU passthrough and llama.cpp |
 | [librechat.md](docs/librechat.md) | LibreChat setup and SOPS keys |
 | [wazuh.md](docs/wazuh.md) | Wazuh passwords and sign-in |
 | [media-server-config.md](docs/media-server-config.md) | What restores the media apps |

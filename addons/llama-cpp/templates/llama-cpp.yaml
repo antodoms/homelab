@@ -4,6 +4,7 @@ metadata:
   name: llama-cpp-models
 spec:
   accessModes: [ReadWriteOnce]
+  storageClassName: {{ .Values.llamaCpp.storage.storageClassName }}
   resources:
     requests:
       storage: {{ .Values.llamaCpp.storage.size }}
@@ -17,7 +18,7 @@ metadata:
 spec:
   replicas: 1
   strategy:
-    type: Recreate # RWO model cache
+    type: Recreate # one GPU, RWO model store
   selector:
     matchLabels:
       app.kubernetes.io/name: llama-cpp
@@ -26,11 +27,11 @@ spec:
       labels:
         app.kubernetes.io/name: llama-cpp
     spec:
+      nodeSelector:
+        {{- toYaml .Values.llamaCpp.nodeSelector | nindent 8 }}
+      # Runs as root like Ollama did: the GPU render node is root-owned on
+      # Talos. No capabilities, no privilege escalation.
       securityContext:
-        runAsNonRoot: true
-        runAsUser: 1000
-        runAsGroup: 1000
-        fsGroup: 1000
         seccompProfile:
           type: RuntimeDefault
       containers:
@@ -47,12 +48,23 @@ spec:
             - {{ .Values.llamaCpp.alias }}
             - --ctx-size
             - {{ .Values.llamaCpp.ctxSize | quote }}
+            - --parallel
+            - {{ .Values.llamaCpp.parallel | quote }}
             - --threads
             - {{ .Values.llamaCpp.threads | quote }}
-            - --parallel
-            - "1"
+            # Every layer on the GPU.
+            - --n-gpu-layers
+            - "999"
+            - --flash-attn
+            - "on"
+            - --cache-type-k
+            - {{ .Values.llamaCpp.cacheType }}
+            - --cache-type-v
+            - {{ .Values.llamaCpp.cacheType }}
             # OpenAI-style tool calling via the model's chat template.
             - --jinja
+            # Prometheus metrics at /metrics (tokens/s, queue).
+            - --metrics
           env:
             - name: LLAMA_CACHE
               value: /models
@@ -80,7 +92,11 @@ spec:
             periodSeconds: 30
             timeoutSeconds: 10
           resources:
-            {{- toYaml .Values.llamaCpp.resources | nindent 12 }}
+            requests:
+              {{- toYaml .Values.llamaCpp.resources.requests | nindent 14 }}
+            limits:
+              {{- toYaml .Values.llamaCpp.resources.limits | nindent 14 }}
+              devic.es/gpu: 1
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:

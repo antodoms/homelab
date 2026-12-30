@@ -1,6 +1,6 @@
-# Holmes is only reachable from the claude-agent namespace, and llama.cpp only
-# from Holmes. Like the claude-agent policy, these are only enforced once a
-# policy-aware CNI (e.g. Cilium) is enabled; flannel ignores them.
+# Holmes is only reachable from the claude-agent namespace (llama.cpp's
+# policy is in addons/llama-cpp). Like the claude-agent policy, this is only
+# enforced once a policy-aware CNI (e.g. Cilium) is enabled.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -18,21 +18,3 @@ spec:
       ports:
         - protocol: TCP
           port: 5050
----
-apiVersion: networking.k8s.io/v1
-kind: NetworkPolicy
-metadata:
-  name: llama-cpp
-spec:
-  podSelector:
-    matchLabels:
-      app.kubernetes.io/name: llama-cpp
-  policyTypes: [Ingress]
-  ingress:
-    - from:
-        - podSelector:
-            matchLabels:
-              app: holmes
-      ports:
-        - protocol: TCP
-          port: 8080

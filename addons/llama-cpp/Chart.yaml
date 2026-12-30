@@ -1,0 +1,9 @@
+apiVersion: v2
+name: llama-cpp
+description: Shared llama.cpp server on the RX 470 (Vulkan) for HolmesGPT and LibreChat, plus the device plugin that exposes the GPU
+
+type: application
+
+version: 0.1.0
+
+appVersion: "b11749"

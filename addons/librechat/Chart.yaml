@@ -1,6 +1,6 @@
 apiVersion: v2
 name: librechat
-description: LibreChat (MIT) chat page for the in-cluster Ollama, behind Zoho sign-in
+description: LibreChat (MIT) chat page for the in-cluster llama.cpp server, behind Zoho sign-in
 
 type: application
 

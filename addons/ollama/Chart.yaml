@@ -1,9 +1,0 @@
-apiVersion: v2
-name: ollama
-description: Ollama on the RX 470 passed through to talos-worker-02 (Vulkan), plus the device plugin that exposes the GPU
-
-type: application
-
-version: 0.1.0
-
-appVersion: "0.40.26"

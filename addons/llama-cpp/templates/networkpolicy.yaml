@@ -1,0 +1,29 @@
+# llama.cpp has no login, so only HolmesGPT and LibreChat may call it. Like
+# the other policies in this repo, it is only enforced once a policy-aware
+# CNI (e.g. Cilium) is enabled.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: llama-cpp
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: llama-cpp
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: holmesgpt
+          podSelector:
+            matchLabels:
+              app: holmes
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: librechat
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: librechat
+      ports:
+        - protocol: TCP
+          port: 8080
