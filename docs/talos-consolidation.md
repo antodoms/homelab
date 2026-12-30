@@ -7,9 +7,9 @@ is retired.
 
 | Server        | Kept node (becomes control plane) | Retired                          |
 |---------------|-----------------------------------|----------------------------------|
-| hp-z-server-b | talos-worker-06 (10.30.0.26)      | talos-master-02                  |
-| hp-z-server-a | talos-worker-02 (10.30.0.22)      | talos-master-01                  |
-| hp-gpu        | talos-worker-00 (10.30.0.20)      | talos-master-00, talos-worker-01 |
+| hp-z-server-b | talos-worker-06                   | talos-master-02                  |
+| hp-z-server-a | talos-worker-02                   | talos-master-01                  |
+| hp-gpu        | talos-worker-00                   | talos-master-00, talos-worker-01 |
 
 ## How the config supports it
 
@@ -33,8 +33,9 @@ is retired.
 
 worker-06 was promoted by hand (section below). The rest runs as one script per
 server, on `main`, from a folder where `kubectl` works (e.g. `proxmox-talos`, as `../scripts/consolidate/...`), on a machine with `kubectl`, `talosctl`,
-`terraform`, `jq` and SSH as root to a Proxmox node (`PVE_SSH`, default
-`root@10.27.27.15`; `pvesh` there reaches every host):
+`terraform`, `jq`, `sops` and SSH as root to a Proxmox node (`PVE_SSH`, default
+root@ the host in `proxmox_url` from the SOPS file; `pvesh` there reaches every
+host). Node addresses come from `kubectl get node`, not from the repo:
 
 ```
 scripts/consolidate/1-hp-z-server-b.sh   # kubeconfig -> worker-06, retire master-02, worker-06 to 48 GiB
@@ -109,9 +110,9 @@ separate and is detached during the reset.
    node is back.
 3. `kubectl drain talos-worker-06 --ignore-daemonsets --delete-emptydir-data`.
    `openebs-etcd-N` goes Pending (its PV is pinned to the node); that's expected.
-   `talosctl -n 10.30.0.26 shutdown`, detach `scsi1` in Proxmox (kept as
+   `talosctl -n <worker-06 IP> shutdown`, detach `scsi1` in Proxmox (kept as
    `unused0`), boot.
-4. `talosctl -n 10.30.0.26 reset --system-labels-to-wipe STATE --system-labels-to-wipe EPHEMERAL --reboot`
+4. `talosctl -n <worker-06 IP> reset --system-labels-to-wipe STATE --system-labels-to-wipe EPHEMERAL --reboot`
    (node comes back in maintenance mode).
 5. Merge the PR that moves the node's entry to `master_nodes` (with `"storage": true`
    and its `vm_id`) and adds the `moved` blocks, then run `terraform plan`. The
@@ -136,7 +137,7 @@ separate and is detached during the reset.
    shows 3 started). If it crash-loops instead, run
    `etcdctl member add openebs-etcd-N --peer-urls=http://openebs-etcd-N.openebs-etcd-headless.openebs.svc.cluster.local:2380`
    from another member, then delete the pod once more.
-8. `talosctl -n 10.30.0.12 reset --graceful --reboot=false`,
+8. `talosctl -n <master-02 IP> reset --graceful --reboot=false`,
    `kubectl delete node talos-master-02`, shut the VM down (delete later).
 9. Give the freed CPU/RAM to worker-06, grow `scsi0`, reboot, run the gate.
 

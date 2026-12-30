@@ -13,20 +13,20 @@ A fully GitOps-managed Kubernetes homelab running on Proxmox with Talos Linux, p
 │  │                         │ │                         │ │                       │  │
 │  │  ┌───────────────────┐  │ │  ┌───────────────────┐  │ │ ┌───────────────────┐ │  │
 │  │  │ talos-master-00   │  │ │  │ talos-master-01   │  │ │ │ talos-master-02   │ │  │
-│  │  │ 10.30.0.10  32 GB │  │ │  │ 10.30.0.11  32 GB │  │ │ │ 10.30.0.12  32 GB │ │  │
+│  │  │ ctrl plane  32 GB │  │ │  │ ctrl plane  32 GB │  │ │ │ ctrl plane  32 GB │ │  │
 │  │  └───────────────────┘  │ │  └───────────────────┘  │ │ └───────────────────┘ │  │
 │  │  ┌───────────────────┐  │ │  ┌───────────────────┐  │ │ ┌───────────────────┐ │  │
 │  │  │ talos-worker-00   │  │ │  │ talos-worker-02   │  │ │ │ talos-worker-06   │ │  │
-│  │  │ 10.30.0.20  64 GB │  │ │  │ 10.30.0.22  32 GB │  │ │ │ 10.30.0.26  24 GB │ │  │
+│  │  │ worker      64 GB │  │ │  │ worker      32 GB │  │ │ │ worker      24 GB │ │  │
 │  │  └───────────────────┘  │ │  └───────────────────┘  │ │ └───────────────────┘ │  │
 │  │  ┌───────────────────┐  │ │                         │ │                       │  │
 │  │  │ talos-worker-01   │  │ │                         │ │                       │  │
-│  │  │ 10.30.0.21  64 GB │  │ │                         │ │                       │  │
+│  │  │ worker      64 GB │  │ │                         │ │                       │  │
 │  │  └───────────────────┘  │ │                         │ │                       │  │
 │  └─────────────────────────┘ └─────────────────────────┘ └───────────────────────┘  │
 │                                                                                     │
-│  Cluster VIP: 10.30.0.5          LB Range: 10.30.0.50-100                          │
-│  Domain: *.homelab.home           Gateway: 10.30.0.1                                │
+│  Cluster VIP, LB range, gateway: in SOPS (network.*), not in Git                    │
+│  Domain: *.homelab.home                                                             │
 │                                                                                     │
 │  ┌─────────────┐ ┌──────────────┐ ┌──────────────┐ ┌─────────────────────────────┐  │
 │  │ Networking   │ │ GitOps       │ │ Storage      │ │ Security                    │  │
@@ -129,7 +129,7 @@ homelab/
 │   └── templates/           #   One ArgoCD Application manifest per addon
 ├── config/
 │   ├── secrets/             # SOPS-encrypted secrets (AWS KMS)
-│   └── vars/                # Cluster config: node IPs, versions, domains
+│   └── vars/                # Cluster config: nodes, versions, domains
 ├── proxmox-talos/           # Terraform: Proxmox VMs + Talos config
 │   ├── modules/             #   master-node/ and worker-node/ modules
 │   └── bootstrap/           #   ArgoCD bootstrap Application + AppProject

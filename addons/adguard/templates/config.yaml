@@ -42,6 +42,10 @@ data:
       refuse_any: true
       upstream_dns:
       {{- toYaml .Values.adguard.config.upstream_dns | nindent 8 }}
+        # Home DNS server for the local domain: kept in the SOPS file
+        # (adguard.config.localDnsServer), not in Git. Rendering fails without
+        # it, so ArgoCD keeps the running config instead of dropping the rule.
+        - "[/{{ .Values.adguard.config.localDomain }}/]{{ required "adguard.config.localDnsServer must be set in config/secrets/homelab.enc.yaml" .Values.adguard.config.localDnsServer }}"
       upstream_dns_file: ""
       bootstrap_dns:
         - 9.9.9.10
