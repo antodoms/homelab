@@ -11,8 +11,8 @@ to talos-worker-02 (VM 302), and `addons/ollama` runs Ollama on it.
 - `generic-device-plugin` (kube-system) advertises every `/dev/dri/renderD*`
   as `squat.ai/gpu`. Only a node with a real GPU driver has a render node, so
   only worker-02 has one and the Ollama pod lands there by itself.
-- Models live on a `local-path` volume on worker-02 (re-downloadable, so not
-  on Mayastor). `pull-models` pulls `ollama.models` from values.yaml on start.
+- Models live on an `openebs-hostpath` volume on worker-02's system disk
+  (re-downloadable, so not on Mayastor). `pull-models` pulls `ollama.models` from values.yaml on start.
 
 Already checked on the host (2026-12-30): kernel 6.17 (IOMMU on by default
 since 6.8), VT-d active with interrupt remapping, and IOMMU group 50 holds
@@ -70,8 +70,8 @@ talosctl -n "$NODE" upgrade --preserve \
   --image "factory.talos.dev/installer/$ID:v1.9.2"
 ```
 
-`--preserve` keeps the EPHEMERAL partition (local-path volumes and the
-Mayastor etcd member on this node). Check afterwards that
+`--preserve` keeps the EPHEMERAL partition (`/var/openebs`, which holds the
+Ollama models and the Mayastor etcd member on this node). Check afterwards that
 `talosctl -n "$NODE" get extensions` lists `amdgpu`.
 
 Keep this installer image for later Talos upgrades of worker-02

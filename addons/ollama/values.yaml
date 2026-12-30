@@ -19,8 +19,11 @@ ollama:
   models:
     - qwen3:8b
   storage:
-    # Models are re-downloadable: local disk on worker-02, not Mayastor.
-    storageClassName: local-path
+    # Models are re-downloadable, so they go on the node's own system disk
+    # (OpenEBS LocalPV hostpath, /var/openebs/local) instead of 3 Mayastor
+    # copies over the network. The size isn't enforced; worker-02's system
+    # disk is 200G.
+    storageClassName: openebs-hostpath
     size: 40Gi
   resources:
     requests:
