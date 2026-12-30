@@ -62,12 +62,36 @@ wazuh:
     worker:
       enabled: false
 
+    # Decoder for Falcosidekick's syslog output. Falcosidekick writes with Go's
+    # log/syslog, so after remoted strips <PRI> each line reads
+    #   2026-12-30T21:00:00Z falcosidekick-<pod> Falco[1]: {"output":...,"source":"syscall",...}
+    # Wazuh's syslog pre-decoder does not understand the "Z" (UTC) form of
+    # that timestamp, so it extracts no program name and leaves the whole line
+    # as the log. The stock json decoder only matches a log that starts with
+    # "{", so nothing was decoded and rules 100100+ never fired (no alerts at
+    # all, although remoted received every event). Checked with wazuh-logtest
+    # and a real log/syslog TCP client against wazuh-manager 4.14.1.
+    # The first decoder matches that header and hands the rest to the JSON
+    # plugin; the second covers the case where the pre-decoder does split the
+    # header (e.g. a future version or a "+00:00" timestamp).
+    localDecoder: |
+      <decoder name="falco">
+        <prematch>^\d\d\d\d-\d\d-\d\dT\d\d:\d\d:\d\d\S* \S+ Falco[\d+]: </prematch>
+        <plugin_decoder offset="after_prematch">JSON_Decoder</plugin_decoder>
+      </decoder>
+
+      <decoder name="falco">
+        <program_name>^Falco$</program_name>
+        <prematch>^{\s*"</prematch>
+        <plugin_decoder>JSON_Decoder</plugin_decoder>
+      </decoder>
+
     # Custom rules for Falco alerts and homelab-specific promotions/suppressions
     localRules: |
       <group name="falco,">
-        <!-- Base Falco catch-all at low level -->
+        <!-- Base Falco catch-all at low level (decoder "falco" above) -->
         <rule id="100100" level="3">
-          <decoded_as>json</decoded_as>
+          <decoded_as>falco</decoded_as>
           <field name="hostname">\.+</field>
           <field name="source">^syscall$</field>
           <field name="priority">\.+</field>
