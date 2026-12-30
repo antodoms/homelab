@@ -1,7 +1,9 @@
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: ollama-models
+  # Renamed from ollama-models (local-path, a class this cluster doesn't
+  # have): a PVC's class can't change in place, so ArgoCD prunes the old one.
+  name: ollama-model-store
 spec:
   accessModes: [ReadWriteOnce]
   storageClassName: {{ .Values.ollama.storage.storageClassName }}
@@ -104,7 +106,7 @@ spec:
       volumes:
         - name: models
           persistentVolumeClaim:
-            claimName: ollama-models
+            claimName: ollama-model-store
 ---
 apiVersion: v1
 kind: Service
