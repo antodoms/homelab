@@ -19,6 +19,11 @@ locals {
     config = jsondecode(data.local_file.config_file.content)
     kubernetes_version = try(local.config["kubernetes_version"], var.kubernetes_version)
     talos_version = try(local.config["talos_version"], var.talos_version)
+    # Installed Talos OS version (the installer image tag). talos_version above
+    # is the machine config contract; changing it regenerates every node's
+    # config, so it is a separate step. Bump this one to upgrade the OS
+    # (docs/talos-terraform.md).
+    talos_os_version = try(local.config["talos_os_version"], local.talos_version)
 
     # Network addresses are not kept in Git (the repo is public). They live in
     # the SOPS file under `network:` (see docs/network-addresses.md). The

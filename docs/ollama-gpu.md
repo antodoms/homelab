@@ -78,6 +78,10 @@ Keep this installer image for later Talos upgrades of worker-02
 (`factory.talos.dev/installer/<ID>:<new version>`), or the GPU driver goes
 away with the upgrade.
 
+Once Terraform manages the Talos images ([talos-terraform.md](talos-terraform.md)),
+this is recorded in Git: worker-02 has `"talos_extensions": ["siderolabs/amdgpu"]`
+in `config/vars/homelab.json`, and upgrades keep the extension by themselves.
+
 ### 2. Proxmox: give the card to VM 302 (reboots hp-z-server-a)
 
 On hp-z-server-a, check the audio function's ID first:

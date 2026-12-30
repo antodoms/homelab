@@ -1,5 +1,6 @@
 {
     "talos_version": "v1.9.2",
+    "talos_os_version": "v1.9.2",
     "kubernetes_version": "1.32.0",
     "ingress_domain": "homelab.home",
     "master_nodes": [
@@ -17,7 +18,8 @@
             "cpu": "16",
             "mem": 73728,
             "node": "hp-z-server-a",
-            "storage": true
+            "storage": true,
+            "talos_extensions": ["siderolabs/amdgpu"]
         },
         {
             "hostname": "talos-worker-00",

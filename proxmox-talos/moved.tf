@@ -20,15 +20,5 @@ moved {
   to   = module.compute_master["hp-gpu"].proxmox_vm_qemu.talos["talos-worker-00"]
 }
 
-moved {
-  from = talos_machine_configuration_apply.controller[3]
-  to   = talos_machine_configuration_apply.controller["talos-worker-06"]
-}
-moved {
-  from = talos_machine_configuration_apply.worker[2]
-  to   = talos_machine_configuration_apply.controller["talos-worker-02"]
-}
-moved {
-  from = talos_machine_configuration_apply.worker[0]
-  to   = talos_machine_configuration_apply.controller["talos-worker-00"]
-}
+# The talos_machine_configuration_apply moves that were here are applied and
+# were dropped when those resources left state (talosconfig.tf removed blocks).

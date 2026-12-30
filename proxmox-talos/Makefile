@@ -1,6 +1,6 @@
 ONESHELL:
 .SHELL := /bin/bash
-.PHONY: apply output refresh apply plan prep destroy consolidate-1 consolidate-2 consolidate-3 storage-disks storage-move storage-retire-nas
+.PHONY: apply apply-unguarded output refresh apply plan prep destroy consolidate-1 consolidate-2 consolidate-3 storage-disks storage-move storage-retire-nas
 BOLD=$(shell tput bold)
 RED=$(shell tput setaf 1)
 GREEN=$(shell tput setaf 2)
@@ -58,7 +58,13 @@ plan-out: prep ## Show what terraform thinks it will do
 		-var-file="$(VARS)" \
 		-out=tfplan
 
-apply: prep ## Have terraform do the things. This will apply the changes.
+# Plans, checks what talos_machine does to each node (at most one node
+# upgraded, cluster healthy first), then applies that plan.
+# See docs/talos-terraform.md.
+apply: prep ## Plan, check Talos node reboots (one node at a time), then apply. TALOS_NODE=<node> for one node only
+	@TALOS_NODE="$(TALOS_NODE)" ../scripts/talos/apply.sh
+
+apply-unguarded: prep ## Plain terraform apply without the Talos node checks (emergencies only)
 	@terraform apply \
 		-lock=true \
 		-input=false \
