@@ -39,8 +39,8 @@ spec:
       dnsPolicy: ClusterFirstWithHostNet
       enableServiceLinks: false
       terminationGracePeriodSeconds: 30
-      {{- if .Values.homebridge.waitForMigration }}
       initContainers:
+      {{- if .Values.homebridge.waitForMigration }}
         - name: wait-for-migration
           image: busybox:1.36
           command:
@@ -61,6 +61,32 @@ spec:
             - name: data
               mountPath: /homebridge
       {{- end }}
+        # Adds the npm overrides to package.json before the image's own
+        # "npm install" runs (docs/homebridge.md, "Plugins").
+        - name: npm-overrides
+          image: {{ .Values.homebridge.image }}
+          command:
+            - sh
+            - -c
+            - |
+              set -e
+              f=/homebridge/package.json
+              if [ ! -s "$f" ]; then echo "No package.json yet, nothing to do"; exit 0; fi
+              jq --argjson o "$NPM_OVERRIDES" '.overrides = ((.overrides // {}) + $o)' "$f" > "$f.tmp"
+              if cmp -s "$f" "$f.tmp"; then rm -f "$f.tmp"; else mv -f "$f.tmp" "$f"; echo "Updated npm overrides in package.json"; fi
+              jq -c '.overrides' "$f"
+          env:
+            - name: NPM_OVERRIDES
+              value: {{ .Values.homebridge.npmOverrides | default dict | toJson | quote }}
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 128Mi
+          volumeMounts:
+            - name: data
+              mountPath: /homebridge
       containers:
         - name: homebridge
           image: {{ .Values.homebridge.image }}

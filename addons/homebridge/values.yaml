@@ -4,7 +4,10 @@
 # Moving the old install in, and keeping the HomeKit pairing: docs/homebridge.md
 homebridge:
   # Official image, tags are dates. https://github.com/homebridge/docker-homebridge
-  image: ghcr.io/homebridge/homebridge:2026-12-22
+  # "legacy" = Homebridge 1.x (1.11.4, Node 24), what the old LXC ran (1.9.0).
+  # The plugins here are not checked against Homebridge 2 yet; move to the plain
+  # date tags (Homebridge 2, Node 26) once they are.
+  image: ghcr.io/homebridge/homebridge:legacy-2026-12-22
   timezone: Australia/Melbourne
 
   # Overridden by the ArgoCD Application with homebridge.<ingressDomain>.
@@ -22,6 +25,15 @@ homebridge:
   # volume never advertises a new bridge before the old data is copied in.
   # See docs/homebridge.md. Set to false only for a fresh install.
   waitForMigration: true
+
+  # npm "overrides" written into /homebridge/package.json before every start
+  # (the Homebridge UI rewrites that file, so this keeps them there).
+  # homebridge-boschcontrolpanel_bgseries needlessly depends on the old
+  # homebridge-config-ui-x 4.x, whose node-pty 0.11.14 has no build for Node 24+
+  # and fails to compile, which made the whole plugin install fail. 0.15.0 ships
+  # a prebuilt binary that works on Node 24 and 26. The plugin never uses it.
+  npmOverrides:
+    "@homebridge/node-pty-prebuilt-multiarch": "0.15.0"
 
   resources:
     requests:

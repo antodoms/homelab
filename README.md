@@ -154,7 +154,7 @@ Sign-in to ArgoCD, Grafana, Wazuh and LibreChat goes through Zoho SSO.
 |-----------|---------|-------------|
 | Media Server Operator | - | Sonarr, Radarr, Prowlarr, SABnzbd, Transmission, MediaFusion, with Configarr ([config](docs/media-server-config.md)) |
 | AdGuard | - | DNS-level ad blocking |
-| Homebridge | 2026-12-22 | HomeKit bridge with the node's network, UI at `homebridge.homelab.home` ([docs](docs/homebridge.md)) |
+| Homebridge | legacy-2026-12-22 (1.11) | HomeKit bridge with the node's network, UI at `homebridge.homelab.home` ([docs](docs/homebridge.md)) |
 | CloudNativePG | 0.28.3 | PostgreSQL operator |
 
 Plex runs on the NAS, not in the cluster.

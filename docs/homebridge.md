@@ -18,8 +18,21 @@ Homebridge runs in the cluster as the ArgoCD app `homebridge`
   It holds `config.json`, `persist/` and `accessories/` (the HomeKit identity and
   pairings), `auth.json` (the UI login) and the plugins. The PVC has
   `Delete=false`, so ArgoCD never deletes it, even if the app is removed.
+- **Version:** the `legacy` image (Homebridge 1.11, Node 24). The old
+  container ran Homebridge 1.9.0 on Node 22.13.0, and its plugins are not
+  checked against Homebridge 2. The first try used the normal image
+  (Homebridge 2.6, Node 26) and the plugin install failed.
 - **Plugins:** the image runs `npm install` from `/homebridge/package.json` at
-  every start, so `node_modules` does not need to be copied.
+  every start, so `node_modules` does not need to be copied. One npm error stops
+  every plugin from installing. Before that, the `npm-overrides` init container
+  writes `homebridge.npmOverrides` from `values.yaml` into the `overrides` of
+  `package.json`. It holds one entry today:
+  `homebridge-boschcontrolpanel_bgseries` pulls in the old Homebridge UI 4.x,
+  whose `@homebridge/node-pty-prebuilt-multiarch` 0.11.14 has no build for
+  Node 24 or later and fails to compile. Version 0.15.0 is prebuilt and works;
+  the plugin never uses that package. Tested: the full plugin list from the old
+  container installs and loads on Node 24 and 26 with this override, and fails
+  without it.
 - **UI:** `https://homebridge.<ingressDomain>` through the Envoy gateway, with
   Homebridge's own login.
 - **One copy only:** one replica with the `Recreate` strategy. Two bridges with
@@ -88,6 +101,8 @@ Do this only when all Mayastor volumes are Online.
 
    ```sh
    POD=$(kubectl -n homebridge get pod -l app.kubernetes.io/name=homebridge -o name)
+   # empty the folder first, so nothing from an earlier try is left
+   kubectl -n homebridge exec $POD -c wait-for-migration -- sh -c 'rm -rf /homebridge/* /homebridge/.[!.]* /homebridge/..?*; ls -la /homebridge'
    kubectl -n homebridge exec -i $POD -c wait-for-migration -- tar xzf - -C /homebridge < ~/homelab-backups/homebridge/homebridge-105.tgz
    kubectl -n homebridge exec $POD -c wait-for-migration -- sh -c 'ls -la /homebridge && touch /homebridge/.migrated'
    kubectl -n homebridge logs -f $POD -c homebridge
@@ -126,6 +141,17 @@ step. It still holds the same data, so it needs the same care as the backup.
   large change for one port. Instead keep a strong UI password, and use the
   HTTPS address.
 
+## Trying again after a failed start
+
+If the pod started but Homebridge did not work, go back to the container first
+(next section), so the accessories work meanwhile. For the next try:
+
+1. Check that the pod is waiting again (`Init:0/1`, as in step 1).
+2. Do steps 3 to 6 again. Step 4 makes a fresh copy from container 105 (it may
+   have changed since the first copy) and overwrites the file on the Mac; step
+   5 switches the container off again; step 6 empties the volume before it
+   copies, so nothing that the failed start wrote is kept.
+
 ## Going back to the container
 
 Stop the pod first, so the two never run together:
@@ -137,4 +163,5 @@ kubectl -n homebridge delete $POD     # the new pod waits again
 ```
 
 Then on hp-gpu: `pct start 105 && pct exec 105 -- systemctl enable --now homebridge`
-(and `pct set 105 --onboot 1`).
+(and `pct set 105 --onboot 1`). Check that `kubectl -n homebridge get pods`
+shows `Init:0/1` first.
