@@ -86,6 +86,28 @@ alloy:
 
         loki.source.kubernetes "pods" {
           targets    = discovery.relabel.pods.output
+          forward_to = [loki.process.redact.receiver]
+        }
+
+        // Homebridge prints its HomeKit setup code and setup link at every
+        // start; keep them out of Loki (docs/homebridge.md).
+        loki.process "redact" {
+          stage.match {
+            selector = "{namespace=\"homebridge\"}"
+
+            stage.replace {
+              expression = "X-HM://([0-9A-Za-z]+)"
+              replace    = "REDACTED"
+            }
+            stage.replace {
+              expression = "MT:([0-9A-Z.\\-]+)"
+              replace    = "REDACTED"
+            }
+            stage.replace {
+              expression = "(\\d{3}-\\d{2}-\\d{3}|\\d{4}-\\d{3}-\\d{4})"
+              replace    = "***-**-***"
+            }
+          }
           forward_to = [loki.write.default.receiver]
         }
 
