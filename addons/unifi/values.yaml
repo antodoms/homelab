@@ -18,7 +18,7 @@ unifi:
   #   8.1.127-ls46 (restore the 7.2 backup here) -> 9.5.21-ls109
   #   -> 10.6.111-ls161
   # A big jump in one restore can finish "successfully" with an empty site.
-  image: lscr.io/linuxserver/unifi-network-application:8.1.127-ls46
+  image: lscr.io/linuxserver/unifi-network-application:9.5.21-ls109
   # Overridden by the ArgoCD Application with unifi.<ingressDomain>.
   hostname: unifi.homelab.home
   timezone: Australia/Melbourne
