@@ -3,4 +3,4 @@ name: unifi
 description: UniFi Network Application (controller for the UniFi access points) with its own MongoDB
 type: application
 version: 0.1.0
-appVersion: "8.1.127"
+appVersion: "9.5.21"
