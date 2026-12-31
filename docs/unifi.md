@@ -6,8 +6,9 @@ UniFi access points) in the cluster instead of in LXC container 107 on hp-gpu.
 - Image: `lscr.io/linuxserver/unifi-network-application` (pinned in
   `addons/unifi/values.yaml`). The UniFi software is Ubiquiti's own (free,
   closed source); nothing open source can manage the APs.
-- Database: its own MongoDB 8.0 StatefulSet (`unifi-mongodb`), on
-  `mayastor-sc`. UniFi 9.0 and later support MongoDB 8.0.
+- Database: its own MongoDB 7.0 StatefulSet (`unifi-mongodb`), on
+  `mayastor-sc`. 7.0 is the newest MongoDB that every UniFi version from
+  8.1 to 10.x supports.
 - Web UI: **https://unifi.homelab.home**, through Envoy Gateway like Grafana
   and ArgoCD, home network only. UniFi only serves HTTPS with a self-signed
   certificate, so the route goes through an Envoy `Backend` that skips the
@@ -44,15 +45,27 @@ To find a free address, list the ones in use:
 Until these are set, the `unifi` ArgoCD app shows a render error that names
 the missing key, and nothing is deployed.
 
-## 2. Check the old controller's version
+## 2. Old controller version and AP models
+
+The old controller in LXC 107 is **7.2.94** (checked 2026-12-31). A backup
+restores only into the same or a newer version, and a restore across several
+major versions can finish without an error but leave an empty site. So the
+cluster starts on **8.1.127** (the first linuxserver release that runs on
+MongoDB 7.0), takes the 7.2 backup there, and then upgrades in place one
+major version at a time (step 6). LXC 107 is not upgraded, so it stays a
+clean rollback.
+
+AP models: Settings > Devices in the old controller, or
 
 ```sh
-# Proxmox shell on hp-gpu
-pct exec 107 -- dpkg-query -W unifi
+pct exec 107 -- mongo --quiet --port 27117 ace --eval \
+  'db.device.find({}, {model: 1, version: 1, name: 1, _id: 0}).forEach(printjson)'
 ```
 
-A backup restores only into the same or a newer version. The cluster runs
-10.6.x; if the LXC is newer than that, bump the image tag first.
+Ubiquiti's legacy list (no more updates, later releases may not fully
+support them) has UAP, UAP-LR, UAP-Pro, UAP-Outdoor(+/5), UAP-IW, UAP-AC
+(gen 1), UAP-AC-Outdoor, UAP-AC-EDU and UAP-AC-IW-Pro. Anything else
+(AC Lite/LR/Pro, nanoHD, U6, U7) is current.
 
 ## 3. Deploy and wait
 
@@ -66,6 +79,16 @@ kubectl -n unifi logs sts/unifi -f   # first start takes a few minutes
 `unifi-devices` must show the `unifi_ip` address under EXTERNAL-IP.
 Open https://unifi.homelab.home: the setup wizard appears. **Don't** create a
 new site in it.
+
+If the app already ran once with a newer image (10.x or MongoDB 8), its
+empty volumes can't go back to an older version. Wipe them first (they hold
+nothing yet):
+
+```sh
+kubectl -n unifi scale sts unifi unifi-mongodb --replicas=0
+kubectl -n unifi delete pvc config-unifi-0 data-unifi-mongodb-0
+# ArgoCD self-heal scales them back up with new, empty volumes
+```
 
 ## 4. Move the settings
 
@@ -94,7 +117,21 @@ controller: Settings > System > Advanced > Device SSH Authentication) and run:
 set-inform http://<unifi_ip>:8080/inform
 ```
 
-## 6. Retire the LXC
+## 6. Upgrade in steps
+
+With both APs Online on 8.1, download a fresh backup (Settings > System >
+Backups), then change `unifi.image` in `addons/unifi/values.yaml` one step
+at a time, waiting after each until the UI loads and both APs are Online:
+
+1. `8.1.127-ls46` -> `9.5.21-ls109`
+2. `9.5.21-ls109` -> `10.6.111-ls161`
+
+Each start migrates the database (a few minutes, watch
+`kubectl -n unifi logs sts/unifi -f`). Never step back down: a newer
+database won't start on an older version. To go back, wipe the volumes as in
+step 3 and restore a backup taken on that version.
+
+## 7. Retire the LXC
 
 When both APs are Online in the new controller:
 

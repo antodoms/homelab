@@ -13,7 +13,12 @@
 #   unifi.secrets.mongoRootPassword / mongoPassword
 #                               random hex strings (openssl rand -hex 24)
 unifi:
-  image: lscr.io/linuxserver/unifi-network-application:10.6.111-ls161
+  # Restore path from the old controller (7.2.94 in LXC 107), one major
+  # version per step, see docs/unifi.md "Upgrade in steps":
+  #   8.1.127-ls46 (restore the 7.2 backup here) -> 9.5.21-ls109
+  #   -> 10.6.111-ls161
+  # A big jump in one restore can finish "successfully" with an empty site.
+  image: lscr.io/linuxserver/unifi-network-application:8.1.127-ls46
   # Overridden by the ArgoCD Application with unifi.<ingressDomain>.
   hostname: unifi.homelab.home
   timezone: Australia/Melbourne
@@ -40,9 +45,11 @@ unifi:
       memory: 1536Mi
 
 mongodb:
-  # UniFi 9.0+ supports MongoDB up to 8.0 (linuxserver docs). Same image as
-  # LibreChat's. Mongo 5+ needs AVX; the Talos VMs use cpu_type "host".
-  image: mongo:8.0.40
+  # 7.0: the newest MongoDB that every UniFi version on the restore path
+  # supports (8.1-8.6 support 3.6-7.0; 9.0+ add 8.0). Moving to 8.0 later
+  # is a separate step (setFeatureCompatibilityVersion first).
+  # Mongo 5+ needs AVX; the Talos VMs use cpu_type "host".
+  image: mongo:7.0.50
   storage:
     # Device adoption keys and all settings: Mayastor's 3 copies.
     storageClassName: mayastor-sc
