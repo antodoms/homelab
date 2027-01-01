@@ -11,7 +11,7 @@ Nothing here stops a node. Volumes stay online the whole time.
 |---|---|---|---|
 | hp-gpu | 300 | talos-worker-00 | 2x 900G SAS 10k |
 | hp-z-server-a | 302 | talos-worker-02 | 2x 1TB SATA 7.2k |
-| hp-z-server-b | 303 | talos-worker-06 | 1TB SATA, **mirror DEGRADED** (second disk not detected) |
+| hp-z-server-b | 303 | talos-worker-06 | 2x 1TB SATA 7.2k (the dead Toshiba was replaced by a WD Blue, 2026-12-31) |
 
 ## How it works
 
@@ -45,6 +45,10 @@ Proxmox access goes through ssh to a Proxmox host (`PVE_SSH`, as for the
 consolidation scripts).
 
 ## Steps
+
+Status (2027-01-02): steps 1 to 3 are done, and hp-z-server-b's mirror is
+repaired (ONLINE, resilvered with 0 errors). Next is the rest of step 4
+(attach worker-06's disk, add it to `localPoolNodes`, move it), then step 5.
 
 1. **Attach the local disks** (hp-gpu and hp-z-server-a; live, no reboot):
 
@@ -82,6 +86,11 @@ consolidation scripts).
    ```
 
 ## hp-z-server-b: power off to fix the second disk
+
+Done on 2026-12-31 (WD Blue WD10EZEX fitted). Kept for the next disk swap.
+Note that hp-z-server-b now stops at power-on on a missing memory fan
+message (517/520) until someone presses Enter, so it can't restart
+unattended until the fan is fitted ([hardware.md](hardware.md)).
 
 Do this after step 3 (so the copies it rebuilds from are local and fast) and
 before hp-z-server-b's own move. Don't run it while a `storage-move` is

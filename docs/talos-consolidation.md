@@ -1,5 +1,8 @@
 # Talos consolidation: one VM per Proxmox server
 
+Status: finished (December 2026). Kept as a record; current node sizes are
+in the README and `config/vars/homelab.json`.
+
 Goal: run a single Talos VM per Proxmox server that is both control plane and
 storage/workload node. One worker per server is promoted to control plane
 (keeping its hostname and Mayastor pool disk), then that server's old master

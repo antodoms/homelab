@@ -85,9 +85,9 @@ To remove: `systemctl disable --now node_exporter smartctl_exporter` and delete
 - Prometheus → Status → Targets: jobs `proxmox-node` and `proxmox-smartctl`,
   3 targets each, UP.
 - Grafana → Dashboards → "Proxmox hosts: disks & ZFS".
-- hp-z-server-b's `storage` mirror is DEGRADED today (Toshiba missing), so
-  `ProxmoxZpoolNotOnline` should fire to Telegram within ~5 minutes of the first
-  scrape. That's the end-to-end test; it clears once the disk is replaced.
+- `ProxmoxZpoolNotOnline` fired for hp-z-server-b's DEGRADED mirror until its
+  dead disk was replaced (2026-12-31); all pools should now be ONLINE and the
+  alert quiet.
 
 ## When the pool alert fires
 
