@@ -62,6 +62,9 @@ spec:
               value: /meili_data/dumps
             - name: MEILI_SNAPSHOT_DIR
               value: /meili_data/snapshots
+            # Both default to a share of the node, not the container limit.
+            - name: MEILI_MAX_INDEXING_THREADS
+              value: {{ $m.maxIndexingThreads | quote }}
             - name: MEILI_MAX_INDEXING_MEMORY
               value: {{ $m.maxIndexingMemory | quote }}
             - name: MEILI_MASTER_KEY
