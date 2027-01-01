@@ -1,0 +1,338 @@
+{{- if .Values.documents.enable }}
+{{- /*
+  Questions about documents ("file search"): LibreChat's RAG API (MIT) cuts
+  an uploaded PDF, Word file, spreadsheet or text into pieces, turns each
+  piece into numbers (an embedding) and keeps them in PostgreSQL with
+  pgvector (PostgreSQL licence). When you ask, it finds the pieces closest
+  to the question and LibreChat hands those to the model.
+
+  The embeddings are made here, on CPU, by Hugging Face's Text Embeddings
+  Inference (Apache-2.0) with a small open model (values.yaml). The GPU is
+  left to llama.cpp. Nothing from the documents leaves the cluster; the only
+  outside traffic is the one-off model download from Hugging Face.
+*/}}
+{{- $d := .Values.documents }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: librechat-vectordb
+  labels:
+    app.kubernetes.io/name: librechat-vectordb
+spec:
+  clusterIP: None
+  selector:
+    app.kubernetes.io/name: librechat-vectordb
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: librechat-vectordb
+  labels:
+    app.kubernetes.io/name: librechat-vectordb
+spec:
+  serviceName: librechat-vectordb
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: librechat-vectordb
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: librechat-vectordb
+      annotations:
+        # The user is only created on an empty volume: to change the
+        # password later, change it inside Postgres too.
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+    spec:
+      securityContext:
+        # The image's "postgres" user.
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: postgres
+          image: {{ $d.vectordb.image }}
+          env:
+            - name: POSTGRES_DB
+              value: rag
+            - name: POSTGRES_USER
+              value: rag
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: librechat-rag
+                  key: POSTGRES_PASSWORD
+            # A subfolder, so the volume's lost+found doesn't stop initdb.
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          ports:
+            - name: postgres
+              containerPort: 5432
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "rag", "-d", "rag"]
+            periodSeconds: 15
+          livenessProbe:
+            tcpSocket:
+              port: postgres
+            initialDelaySeconds: 30
+            periodSeconds: 30
+          resources:
+            {{- toYaml $d.vectordb.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+            - name: run
+              mountPath: /var/run/postgresql
+      volumes:
+        - name: run
+          emptyDir: {}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: {{ $d.vectordb.storage.storageClassName }}
+        resources:
+          requests:
+            storage: {{ $d.vectordb.storage.size }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: librechat-embeddings
+  labels:
+    app.kubernetes.io/name: librechat-embeddings
+spec:
+  selector:
+    app.kubernetes.io/name: librechat-embeddings
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: librechat-embeddings
+  labels:
+    app.kubernetes.io/name: librechat-embeddings
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: librechat-embeddings
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: librechat-embeddings
+    spec:
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: tei
+          image: {{ $d.embeddings.image }}
+          args:
+            - --model-id={{ $d.embeddings.model }}
+            - --port=8080
+            # Longer pieces are cut to the model's limit instead of refused.
+            - --auto-truncate
+            - --max-client-batch-size={{ $d.embeddings.batchSize }}
+            - --json-output
+          env:
+            # Threads to match the CPU limit (the image defaults to 8).
+            - name: RAYON_NUM_THREADS
+              value: {{ $d.embeddings.threads | quote }}
+            # Model files are downloaded here at start (~0.5 GB, files in only).
+            - name: HUGGINGFACE_HUB_CACHE
+              value: /data
+            - name: HF_HUB_DISABLE_TELEMETRY
+              value: "1"
+          ports:
+            - name: http
+              containerPort: 8080
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            # Room for the first download.
+            periodSeconds: 10
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 15
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 10
+          resources:
+            {{- toYaml $d.embeddings.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: data
+          emptyDir:
+            sizeLimit: 2Gi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: librechat-rag
+  labels:
+    app.kubernetes.io/name: librechat-rag
+spec:
+  selector:
+    app.kubernetes.io/name: librechat-rag
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: librechat-rag
+  labels:
+    app.kubernetes.io/name: librechat-rag
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: librechat-rag
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: librechat-rag
+      annotations:
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+        checksum/config: {{ toJson $d | sha256sum }}
+    spec:
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: rag-api
+          image: {{ $d.rag.image }}
+          env:
+            - name: RAG_HOST
+              value: "0.0.0.0"
+            - name: RAG_PORT
+              value: "8000"
+            - name: VECTOR_DB_TYPE
+              value: pgvector
+            - name: DB_HOST
+              value: librechat-vectordb
+            - name: DB_PORT
+              value: "5432"
+            - name: POSTGRES_DB
+              value: rag
+            - name: POSTGRES_USER
+              value: rag
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: librechat-rag
+                  key: POSTGRES_PASSWORD
+            # Only tokens LibreChat signs for this API, with its own key.
+            - name: RAG_JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: librechat-rag
+                  key: RAG_JWT_SECRET
+            # Embeddings from the in-cluster TEI server above, through its
+            # OpenAI-style /v1/embeddings. No key; the "openai" here is only
+            # the wire format, nothing goes to OpenAI.
+            - name: EMBEDDINGS_PROVIDER
+              value: openai
+            - name: EMBEDDINGS_MODEL
+              value: {{ $d.embeddings.model | quote }}
+            - name: RAG_OPENAI_BASEURL
+              value: http://librechat-embeddings/v1
+            - name: RAG_OPENAI_API_KEY
+              value: not-needed
+            # Pieces per request; at most TEI's --max-client-batch-size.
+            - name: EMBEDDINGS_CHUNK_SIZE
+              value: {{ $d.embeddings.batchSize | quote }}
+            # The default counts tokens with tiktoken, which downloads its
+            # vocabulary from the internet; TEI cuts long pieces itself.
+            - name: RAG_CHECK_EMBEDDING_CTX_LENGTH
+              value: "false"
+            - name: CHUNK_SIZE
+              value: {{ $d.rag.chunkSize | quote }}
+            - name: CHUNK_OVERLAP
+              value: {{ $d.rag.chunkOverlap | quote }}
+            - name: RAG_UPLOAD_DIR
+              value: /tmp/uploads/
+            - name: HOME
+              value: /tmp
+            # No usage reports from the "unstructured" document library.
+            - name: SCARF_NO_ANALYTICS
+              value: "true"
+            - name: DO_NOT_TRACK
+              value: "true"
+            - name: LANGCHAIN_TRACING_V2
+              value: "false"
+          ports:
+            - name: http
+              containerPort: 8000
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 15
+            timeoutSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            timeoutSeconds: 10
+          resources:
+            {{- toYaml $d.rag.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 1Gi
+{{- end }}

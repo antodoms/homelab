@@ -1,0 +1,227 @@
+{{- if .Values.artifacts.enable }}
+{{- /*
+  Artifact previews, served from home instead of CodeSandbox (docs/librechat.md,
+  "Artifacts"). LibreChat shows every artifact in an iframe that loads one of
+  two "bundlers":
+    - React artifacts: the Sandpack bundler, from LibreChat's fork of
+      codesandbox-client with the telemetry taken out (GPL-3.0/Apache-2.0).
+      Its image already holds the files; served at sandpack.<domain>.
+    - HTML, SVG, Markdown and code previews: CodeSandbox's static preview
+      server (static-browser-server, Apache-2.0). Each preview gets its own
+      host, "<random id>-preview.<domain>", hence the wildcard route below.
+      Its files come from npm, checked against a fixed SHA-512.
+  One nginx serves both, on two ports.
+*/}}
+{{- $a := .Values.artifacts }}
+{{- $domain := include "librechat.domain" . }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: librechat-artifacts
+data:
+  default.conf: |
+    # React artifacts: the Sandpack bundler (files baked into the image).
+    server {
+      listen 8080;
+      server_name _;
+      root /usr/share/nginx/html;
+      location / {
+        try_files $uri $uri/ /index.html;
+        add_header Access-Control-Allow-Origin "*" always;
+        add_header Cache-Control "public, max-age=86400" always;
+      }
+      location ~ \.worker\.js$ {
+        default_type application/javascript;
+        add_header Access-Control-Allow-Origin "*" always;
+      }
+      location ~ /\.(?!well-known) { deny all; }
+    }
+    # HTML/SVG/Markdown/code previews: static-browser-server's preview page.
+    # A service worker in it serves the artifact's files from the page itself.
+    server {
+      listen 8081;
+      server_name _;
+      root /srv/preview;
+      location / {
+        try_files $uri /index.html;
+        add_header Cache-Control "no-cache" always;
+      }
+      location ~ /\.(?!well-known) { deny all; }
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: librechat-artifacts
+  labels:
+    app.kubernetes.io/name: librechat-artifacts
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: librechat-artifacts
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: librechat-artifacts
+      annotations:
+        checksum/config: {{ printf "%s%s" (toJson $a) $domain | sha256sum }}
+    spec:
+      securityContext:
+        # nginx's own user in the image.
+        runAsUser: 101
+        runAsGroup: 101
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        # Fetches the preview page from npm and refuses it unless its SHA-512
+        # matches the one pinned in values.yaml (npm's own integrity value).
+        - name: preview-files
+          image: {{ $a.preview.fetchImage }}
+          command:
+            - sh
+            - -ec
+            - |
+              cd /tmp
+              wget -q -O pkg.tgz "{{ $a.preview.tarball }}"
+              echo "{{ $a.preview.sha512 }}  pkg.tgz" | sha512sum -c -
+              tar xzf pkg.tgz
+              cp -r package/out/preview/. /srv/preview/
+              rm -rf pkg.tgz package
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: preview
+              mountPath: /srv/preview
+            - name: tmp
+              mountPath: /tmp
+      containers:
+        - name: nginx
+          image: {{ $a.image }}
+          # Straight to nginx: the image's entrypoint scripts try to rewrite
+          # the config, which is read-only here.
+          command: ["nginx", "-g", "daemon off;"]
+          ports:
+            - name: bundler
+              containerPort: 8080
+            - name: preview
+              containerPort: 8081
+          readinessProbe:
+            httpGet:
+              path: /
+              port: preview
+            periodSeconds: 20
+          livenessProbe:
+            tcpSocket:
+              port: bundler
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          resources:
+            {{- toYaml $a.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: config
+              mountPath: /etc/nginx/conf.d
+              readOnly: true
+            - name: preview
+              mountPath: /srv/preview
+              readOnly: true
+            - name: cache
+              mountPath: /var/cache/nginx
+            - name: run
+              mountPath: /run
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: config
+          configMap:
+            name: librechat-artifacts
+        - name: preview
+          emptyDir:
+            sizeLimit: 16Mi
+        - name: cache
+          emptyDir:
+            sizeLimit: 64Mi
+        - name: run
+          emptyDir:
+            sizeLimit: 1Mi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: librechat-artifacts
+  labels:
+    app.kubernetes.io/name: librechat-artifacts
+spec:
+  selector:
+    app.kubernetes.io/name: librechat-artifacts
+  ports:
+    - name: bundler
+      port: 8080
+      targetPort: bundler
+    - name: preview
+      port: 8081
+      targetPort: preview
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: librechat-sandpack
+spec:
+  parentRefs:
+    {{- toYaml .Values.httproute.parentRefs | nindent 4 }}
+  hostnames:
+    - {{ printf "sandpack.%s" $domain | quote }}
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: librechat-artifacts
+          port: 8080
+          weight: 1
+---
+# Every preview has its own random host, "<id>-preview.<domain>", so this
+# route takes any name under the domain. Routes with an exact name (grafana,
+# argocd, ai, ...) always win over a wildcard, so only names that no other
+# route claims end up here, and they get the empty preview page. HTTPS only.
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: librechat-preview
+spec:
+  parentRefs:
+    {{- toYaml .Values.httproute.parentRefs | nindent 4 }}
+  hostnames:
+    - {{ printf "*.%s" $domain | quote }}
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: librechat-artifacts
+          port: 8081
+          weight: 1
+{{- end }}

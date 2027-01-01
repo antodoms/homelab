@@ -63,10 +63,11 @@ Copy the Client ID and Client Secret.
 
 ### 2. Secrets in SOPS
 
-Make six random values on the Mac:
+Make nine random values on the Mac:
 
 ```sh
-for n in credsKey jwtSecret jwtRefreshSecret sessionSecret mongoPassword; do
+for n in credsKey jwtSecret jwtRefreshSecret sessionSecret mongoPassword \
+         meiliMasterKey ragDbPassword ragJwtSecret; do
   echo "$n: $(openssl rand -hex 32)"; done
 echo "credsIv: $(openssl rand -hex 16)"
 ```
@@ -89,7 +90,16 @@ librechat:
     jwtRefreshSecret: <hex>
     sessionSecret: <hex>
     mongoPassword: <hex>
+    meiliMasterKey: <hex>   # search in old chats
+    ragDbPassword: <hex>    # documents: vector database
+    ragJwtSecret: <hex>     # documents: LibreChat -> RAG API tokens
 ```
+
+The last three are needed only while `search.enable` / `documents.enable`
+are on in `addons/librechat/values.yaml` (both are, by default). If LibreChat
+is already running, add just those three under the existing
+`librechat.secrets` with `sops config/secrets/homelab.enc.yaml`, before the
+change that turns the features on reaches `main`.
 
 Commit and push. Until these exist, the `librechat` ArgoCD app shows a
 render error naming the missing key, and nothing is deployed.
@@ -126,6 +136,76 @@ the GPU back to the 4B the next time it runs.
 Each photo is cut to at most 1024 tokens, so about 10 photos fit in one 4B
 or 9B chat. LibreChat stops at 10 files per message.
 
+## Artifacts (web pages, small apps, diagrams)
+
+Under **+** in a chat, switch on **Artifacts**: the model can then make a
+web page, a React app, an SVG drawing or a Mermaid diagram, shown in a panel
+next to the chat. Pick the 9B for these; the 4B is weak at code.
+
+LibreChat shows each artifact in a frame that loads a "bundler". By default
+that comes from CodeSandbox's servers, and CodeSandbox's part also sent
+usage data. Here both come from the `librechat-artifacts` pod
+(`templates/artifacts.yaml`):
+
+| Kind | Served from | What it is |
+|---|---|---|
+| React apps | `https://sandpack.homelab.home` | LibreChat's fork of the Sandpack bundler, telemetry removed (GPL-3.0 / Apache-2.0) |
+| HTML, SVG, Markdown, code | `https://<random id>-preview.homelab.home` | CodeSandbox's static preview page (Apache-2.0), fetched from npm and checked against a pinned SHA-512 |
+| Mermaid diagrams | the chat page itself | no bundler at all |
+
+Each HTML preview gets its own random name, so:
+
+- **DNS**: every name under `homelab.home` must resolve to the gateway,
+  i.e. a wildcard `*.homelab.home` record (AdGuard rewrite). Check with
+  `nslookup abc123-preview.homelab.home`. Without it, HTML previews stay
+  blank; React apps and diagrams still work.
+- **Route**: the `librechat-preview` HTTPRoute takes `*.homelab.home`.
+  Exact names (grafana, argocd, ai, ...) always win over a wildcard, so it
+  only gets names no other app claims. The gateway's wildcard certificate
+  already covers the preview names.
+- **Trade-off**: previews run model-written code on a `homelab.home` name,
+  so the browser treats them as the same site as the other homelab pages
+  (not the same origin: they can't read those pages or their cookies).
+  CodeSandbox's default is a different site. Don't ask for artifacts built
+  from web pages you don't trust.
+
+## Searching old chats
+
+The search box above the chat list searches titles and messages of all your
+chats. LibreChat copies them into Meilisearch (`templates/search.yaml`,
+Community Edition, MIT), inside the namespace, with analytics off
+(`MEILI_NO_ANALYTICS`). The index is rebuilt from Mongo on LibreChat's
+start, so it's on a 2-copy volume and can be deleted at any time.
+
+## Questions about documents
+
+Attach a PDF, Word file, spreadsheet, slides or text file with **+** and
+choose **Upload for file search**. LibreChat sends the file to the RAG API, which
+cuts it into pieces of ~1000 characters, turns each into an embedding and
+stores them in PostgreSQL with pgvector. When you ask, the closest pieces go
+to the model with your question. **Upload as text** instead puts the whole
+extracted text into the chat, which only suits short files (the 9B has 16k
+tokens of context).
+
+All of it runs in the `librechat` namespace (`templates/documents.yaml`):
+
+| Part | What | Licence |
+|---|---|---|
+| `librechat-rag` | LibreChat's RAG API v0.10.2, "lite" image | MIT |
+| `librechat-embeddings` | Hugging Face Text Embeddings Inference, CPU build, model `BAAI/bge-base-en-v1.5` | Apache-2.0, model MIT |
+| `librechat-vectordb` | PostgreSQL 17 + pgvector, 5 Gi on 3-copy Mayastor | PostgreSQL |
+
+- Embeddings are made on CPU, so the GPU stays free for chat. Expect a
+  few seconds to a minute per long PDF (not measured here yet).
+- The model is English-first. For other languages, set
+  `documents.embeddings.model` to a multilingual one (for example
+  `Qwen/Qwen3-Embedding-0.6B`, slower); files uploaded before the change
+  need uploading again.
+- The original files stay on `librechat-uploads`; deleting a file in
+  LibreChat deletes its pieces too.
+- The RAG API only takes tokens LibreChat signs with `ragJwtSecret`
+  (`RAG_JWT_SECRET`), and each user only reaches their own files.
+
 ## Code sandbox
 
 The **Homelab assistant** (the default for new chats) can write and run its
@@ -153,30 +233,53 @@ agent, which would need an extra model call on the one GPU.
 ## What stays at home
 
 Nothing typed, uploaded or said in the chat is sent outside the home
-network; checked against LibreChat v0.9.0's config (2027-01-01):
+network; checked against LibreChat v0.9.0 and RAG API v0.10.2 (2027-01-01):
 
 - **Models**: `ENDPOINTS=custom` and one custom endpoint, the in-cluster
   llama.cpp. No cloud providers or API keys are configured.
 - **Files and photos**: stored on the local `librechat-uploads` volume
   (the default `local` file strategy), sent only to llama.cpp as part of a
-  message. No S3/Firebase/Azure storage, no RAG API, no OCR service.
+  message and, for file search, to the in-cluster RAG API and embedding
+  server. No S3/Firebase/Azure storage, no outside OCR or embedding service.
+- **Search index and document pieces**: Meilisearch and pgvector, both in
+  the namespace.
 - **Code sandbox**: the model's code runs with no network. Web search,
   downloads and package installs happen only after you approve each one,
   and never in chats that hold your files (see sandbox.md).
 - **Turned off in `librechat.yaml`**: web search (it works without a key
   through a public search API, so it would send search terms out), the code
-  interpreter (LibreChat's hosted service), file search, adding MCP servers
-  from the page, and the browser's speech-to-text and read-aloud (Safari and
-  Chrome send that audio/text to Apple or Google). These are defaults for
-  the user's settings; leave them off in Settings > Speech.
+  interpreter (LibreChat's hosted service), adding MCP servers from the
+  page, and the browser's speech-to-text and read-aloud (Safari and Chrome
+  send that audio/text to Apple or Google). These are defaults for the
+  user's settings; leave them off in Settings > Speech.
 - **Telemetry**: LibreChat's OpenTelemetry, RUM and product tracking are off
   unless configured, and none is. Google Tag Manager (`ANALYTICS_GTM_ID`) is
-  not set. HolmesGPT has `enableTelemetry: false`.
-- **What does go out**: the Zoho sign-in (login only, no chat content) and
-  llama.cpp's model downloads from Hugging Face (files in, nothing sent).
+  not set. Meilisearch analytics and the `unstructured` document library's
+  usage ping (`SCARF_NO_ANALYTICS`, `DO_NOT_TRACK`) are off. The artifact
+  bundler is the fork without CodeSandbox's telemetry. HolmesGPT has
+  `enableTelemetry: false`.
+- **What does go out**:
+  - the Zoho sign-in (login only, no chat content);
+  - in the code sandbox, only the searches, addresses and package names you
+    approve on its card (sandbox.md);
+  - model downloads from Hugging Face: llama.cpp's, and the embedding
+    model's (~0.5 GB, each time its pod starts). Files in, nothing sent;
+  - **artifacts, from your browser**: every preview loads Tailwind CSS from
+    `cdn.tailwindcss.com` (LibreChat adds it; it can't be switched off
+    without changing LibreChat). The request shows that a preview was
+    opened, from your address; the artifact itself isn't sent, as Tailwind
+    builds the styles in the browser. React apps also download the public
+    npm packages they import (react, recharts, ...) from CodeSandbox's
+    package CDN, or jsDelivr/unpkg: package names and versions only. And
+    if the model's page itself links an outside font, image or script, the
+    browser fetches it like any web page would;
+  - the RAG API's document library may download small public language-data
+    files the first time it reads some formats (files in).
 
 A network policy that blocks LibreChat's outgoing traffic apart from Zoho
-would enforce this, but policies only take effect once Cilium is on.
+would enforce the server side of this, but policies only take effect once
+Cilium is on. The browser-side requests of artifacts would need a
+Content-Security-Policy on the preview pages.
 
 ## Notes
 
@@ -187,7 +290,11 @@ would enforce this, but policies only take effect once Cilium is on.
 - Older chats name `qwen3:8b` (Ollama) or `qwen3-4b` (text-only, replaced
   2027-01-01); pick `qwen3.5-4b` on llama.cpp to continue them.
 - Chat history is in MongoDB on Mayastor (`mayastor-sc`, 3 copies); uploads
-  on a small Mayastor volume too.
+  on a small Mayastor volume too. Document pieces (pgvector) have 3 copies,
+  the search index 2 (`mayastor-sc-2repl`, rebuilt from Mongo).
+- Turning a feature off: `artifacts.enable`, `search.enable` or
+  `documents.enable: false` in `addons/librechat/values.yaml`. ArgoCD then
+  removes its pods; StatefulSet volumes stay until deleted by hand.
 - Mongo 5+ needs AVX. The Talos VMs use `cpu_type = "host"`. If the Mongo pod
   crashes with an AVX/illegal instruction message, that node's CPU lacks it.
 - Upgrades: bump `librechat.image` (and `appVersion`) in

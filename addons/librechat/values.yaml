@@ -8,6 +8,9 @@
 #                                            or a YAML list
 #   librechat.secrets.credsKey / credsIv / jwtSecret / jwtRefreshSecret /
 #     sessionSecret / mongoPassword          random values (see the doc)
+#   librechat.secrets.meiliMasterKey         search in old chats (search.enable)
+#   librechat.secrets.ragDbPassword /
+#     ragJwtSecret                           documents (documents.enable)
 # Rendering fails with a clear message until they are set.
 librechat:
   image: ghcr.io/librechat-ai/librechat:v0.9.0
@@ -28,6 +31,9 @@ librechat:
     jwtRefreshSecret: ""
     sessionSecret: ""
     mongoPassword: ""
+    meiliMasterKey: ""
+    ragDbPassword: ""
+    ragJwtSecret: ""
 
   llm:
     # Cluster-internal only; it has no login of its own.
@@ -54,6 +60,93 @@ librechat:
       memory: 512Mi
     limits:
       memory: 1Gi
+
+# Artifact previews (web pages, React apps, SVG, Markdown) served from home
+# instead of CodeSandbox's servers: templates/artifacts.yaml, docs/librechat.md.
+artifacts:
+  enable: true
+  # LibreChat's fork of the Sandpack bundler, telemetry removed
+  # (github.com/LibreChat-AI/codesandbox-client). Monthly rebuilds; this tag
+  # is the March 2026 one of commit b2bcf53.
+  image: ghcr.io/librechat-ai/codesandbox-client/bundler:20260301
+  # The preview page for HTML/SVG/Markdown/code. Same version as the
+  # sandpack-client that LibreChat v0.9.0 ships (its package-lock.json);
+  # sha512 is npm's integrity value for the tarball, in hex.
+  preview:
+    tarball: https://registry.npmjs.org/static-browser-server/-/static-browser-server-1.0.3.tgz
+    sha512: 654c9f8060dd1516d9186250d5886233ddf461ccf3e5595b24e6eb40b964db8faa347550c783a52dc62cc04528ddb2323406d0508511f58af9fc7aa3cea6f8cc
+    fetchImage: alpine:3.23
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 128Mi
+
+# Search in old chats: Meilisearch (templates/search.yaml).
+search:
+  enable: true
+  # The version LibreChat v0.9.0's own docker-compose uses.
+  image: getmeili/meilisearch:v1.35.1
+  maxIndexingMemory: 256Mb
+  storage:
+    # LibreChat re-fills the index from Mongo, so 2 copies are plenty.
+    storageClassName: mayastor-sc-2repl
+    size: 2Gi
+  resources:
+    requests:
+      cpu: 20m
+      memory: 128Mi
+    limits:
+      memory: 768Mi
+
+# Questions about documents: RAG API + pgvector + CPU embeddings
+# (templates/documents.yaml).
+documents:
+  enable: true
+  rag:
+    # v0.10.2 (commit 1630f48), the "lite" image: no local ML libraries,
+    # embeddings come from the TEI server below.
+    image: ghcr.io/librechat-ai/librechat-rag-api-dev-lite:1630f48ad8f925ba362bf5e60dc6ee45d8c1d289
+    # Characters per piece of a document, and how much pieces overlap.
+    # ~1000 characters stay under the embedding model's 512-token limit.
+    chunkSize: 1000
+    chunkOverlap: 100
+    resources:
+      requests:
+        cpu: 50m
+        memory: 256Mi
+      limits:
+        memory: 1536Mi
+  embeddings:
+    # Hugging Face Text Embeddings Inference, CPU build.
+    image: ghcr.io/huggingface/text-embeddings-inference:cpu-1.10.1
+    # English, MIT licence, 110M parameters: quick on CPU. Changing the model
+    # makes earlier uploads unsearchable (re-upload them).
+    model: BAAI/bge-base-en-v1.5
+    batchSize: 32
+    # Keep equal to resources.limits.cpu.
+    threads: 2
+    resources:
+      requests:
+        cpu: 100m
+        memory: 512Mi
+      limits:
+        cpu: "2"
+        memory: 2Gi
+  vectordb:
+    image: pgvector/pgvector:0.8.1-pg17-trixie
+    storage:
+      # The original files stay on librechat-uploads; this holds their
+      # pieces and embeddings, so 3 copies like the chat history.
+      storageClassName: mayastor-sc
+      size: 5Gi
+    resources:
+      requests:
+        cpu: 20m
+        memory: 128Mi
+      limits:
+        memory: 512Mi
 
 # Code sandbox: a sidecar MCP server (images/homelab-sandbox) that lets the
 # model run its own Python/bash, offline, on the chat's files, and reach

@@ -1,0 +1,105 @@
+{{- if .Values.search.enable }}
+{{- /*
+  Search in old chats: Meilisearch Community Edition (MIT; the Enterprise
+  Edition is a separate image). LibreChat copies chat titles and messages
+  into it from Mongo and keeps it in step, so the index can be rebuilt:
+  delete the volume and LibreChat re-fills it on its next start. Reached only
+  inside the namespace, with the master key from SOPS.
+*/}}
+{{- $m := .Values.search }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: librechat-meilisearch
+  labels:
+    app.kubernetes.io/name: librechat-meilisearch
+spec:
+  selector:
+    app.kubernetes.io/name: librechat-meilisearch
+  ports:
+    - name: http
+      port: 7700
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: librechat-meilisearch
+  labels:
+    app.kubernetes.io/name: librechat-meilisearch
+spec:
+  serviceName: librechat-meilisearch
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: librechat-meilisearch
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: librechat-meilisearch
+      annotations:
+        checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
+    spec:
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: meilisearch
+          image: {{ $m.image }}
+          env:
+            - name: MEILI_ENV
+              value: production
+            # No usage reports to Meilisearch.
+            - name: MEILI_NO_ANALYTICS
+              value: "true"
+            - name: MEILI_DB_PATH
+              value: /meili_data/data.ms
+            - name: MEILI_DUMP_DIR
+              value: /meili_data/dumps
+            - name: MEILI_SNAPSHOT_DIR
+              value: /meili_data/snapshots
+            - name: MEILI_MAX_INDEXING_MEMORY
+              value: {{ $m.maxIndexingMemory | quote }}
+            - name: MEILI_MASTER_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: librechat
+                  key: MEILI_MASTER_KEY
+          ports:
+            - name: http
+              containerPort: 7700
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 15
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            timeoutSeconds: 10
+          resources:
+            {{- toYaml $m.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: data
+              mountPath: /meili_data
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        storageClassName: {{ $m.storage.storageClassName }}
+        resources:
+          requests:
+            storage: {{ $m.storage.size }}
+{{- end }}
