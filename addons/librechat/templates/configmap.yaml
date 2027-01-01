@@ -9,6 +9,30 @@ data:
     cache: true
     registration:
       socialLogins: ["openid"]
+    # Keep chats, photos and voice inside the home: no feature here may send
+    # them to an outside service. The llama.cpp endpoint below is the only
+    # model, and uploads stay on the local volume (fileStrategy defaults to
+    # local). LibreChat's OpenTelemetry/RUM/product tracking are off unless
+    # configured, and none is.
+    interface:
+      # Web search works without a key (Keenable's public API), so it would
+      # send search terms out: off.
+      webSearch: false
+      # The code interpreter is LibreChat's hosted service: off.
+      runCode: false
+      # File search needs a RAG API, which isn't set up.
+      fileSearch: false
+      # No MCP servers added from the page (they could be outside services).
+      mcpServers:
+        use: false
+        create: false
+    speech:
+      speechTab:
+        # "Browser" speech-to-text and read-aloud use the browser's speech
+        # service, which sends the audio or text to Apple or Google. There is
+        # no local speech server, so both are off (no microphone button).
+        speechToText: false
+        textToSpeech: false
     endpoints:
       custom:
         # OpenAI-style endpoint; the model list comes from /v1/models.

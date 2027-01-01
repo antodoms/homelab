@@ -6,10 +6,12 @@ holmes:
 
   # Point the model list at the shared llama.cpp server on the GPU
   # (addons/llama-cpp) so cluster data (logs, events, metrics) never leaves
-  # the cluster. The model name is that server's --alias.
+  # the cluster. The model name is a section of that server's preset
+  # (llamaCpp.models in addons/llama-cpp/values.yaml); the 4B is the one kept
+  # loaded, with a 32k context.
   modelList:
-    qwen3-4b:
-      model: openai/qwen3-4b
+    qwen3.5-4b:
+      model: openai/qwen3.5-4b
       api_base: http://llama-cpp.llama-cpp.svc.cluster.local:8080/v1
       api_key: not-needed
 

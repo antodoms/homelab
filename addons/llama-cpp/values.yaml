@@ -16,23 +16,68 @@ llamaCpp:
   # The GPU and the local model store are both on worker-02.
   nodeSelector:
     kubernetes.io/hostname: talos-worker-02
-  # Downloaded from Hugging Face on first start into the models volume.
-  # Qwen3-4B-Instruct-2507 (Apache-2.0, ~2.5 GB at Q4_K_M) handles tool
-  # calling, which HolmesGPT needs, and leaves room for a 32k context.
-  hfRepo: unsloth/Qwen3-4B-Instruct-2507-GGUF:Q4_K_M
-  # The model name clients send (HolmesGPT: openai/<alias>).
-  alias: qwen3-4b
-  # VRAM budget (8 GB): weights ~2.5 GB + KV cache at q8_0 ~2.4 GB for
-  # 32768 tokens + ~0.5 GB buffers = ~5.5 GB. HolmesGPT's prompts (tool
-  # descriptions + tool output) need the 32k; keep in sync with
-  # OVERRIDE_MAX_CONTENT_SIZE in addons/holmesgpt/values.yaml.
-  # An 8B model (~5 GB) only fits with ctxSize 16384, too small for Holmes.
-  ctxSize: 32768
+  # Router mode: one llama-server that lists several models and loads the
+  # one a request names (the "model" field), downloading it from Hugging Face
+  # into the models volume on first use. models-max 1: the 8 GB card holds one
+  # at a time, so asking for the other model unloads the current one first
+  # (a swap takes several seconds; requests wait in line meanwhile).
+  #
+  # Both are Qwen3.5 (Apache-2.0), which reads photos as well as text. `-hf`
+  # fetches each model's vision projector (mmproj-F16, ~0.7-0.9 GB) with it.
+  # Qwen3.5 has full attention in only 8 of its 32 layers (the rest are
+  # linear "Gated DeltaNet" layers with a fixed-size state), so its KV cache
+  # is small: ~0.5 GB for 32768 tokens at q8_0.
+  #
+  # VRAM (8 GB), file sizes from Hugging Face, the rest estimated:
+  #   qwen3.5-4b: 2.55 GiB weights + 0.63 mmproj + 0.53 KV (32k) + ~1 buffers ~ 4.7 GiB
+  #   qwen3.5-9b: 5.29 GiB weights + 0.86 mmproj + 0.27 KV (16k) + ~1 buffers ~ 7.4 GiB
+  # Layers aren't pinned to the GPU: llama.cpp's --fit (on by default) puts
+  # as many on the GPU as fit with the vision projector's worst case and a
+  # margin, and leaves the rest on the CPU instead of running out of VRAM.
+  models:
+    # Everyday model, loaded at start. HolmesGPT uses it (32k context for
+    # its tool descriptions and tool output; keep in sync with
+    # OVERRIDE_MAX_CONTENT_SIZE in addons/holmesgpt/values.yaml). Thinking
+    # off: faster answers, and Holmes' tool calls don't wait on it.
+    - name: qwen3.5-4b
+      hfRepo: unsloth/Qwen3.5-4B-GGUF:Q4_K_M
+      ctxSize: 32768
+      loadOnStartup: true
+      options:
+        reasoning: "off"
+        # Qwen's recommended sampling without thinking.
+        temp: "0.7"
+        top-p: "0.8"
+        top-k: "20"
+        min-p: "0"
+        presence-penalty: "1.5"
+    # Bigger model for photos and harder questions, picked in LibreChat.
+    # 16k context so it fits whole on the GPU; thinks before it answers,
+    # capped at 2048 thinking tokens so replies don't take minutes.
+    - name: qwen3.5-9b
+      hfRepo: unsloth/Qwen3.5-9B-GGUF:Q4_K_M
+      ctxSize: 16384
+      loadOnStartup: false
+      options:
+        reasoning-budget: "2048"
+        # Qwen's recommended sampling with thinking.
+        temp: "1.0"
+        top-p: "0.95"
+        top-k: "20"
+        min-p: "0"
+        presence-penalty: "1.5"
+        # Leave less spare VRAM than fit's default 1 GiB, so the 9B stays
+        # whole on the card.
+        fit-target: "384"
+  modelsMax: 1
+  # Photos are cut to at most this many tokens each (Qwen's default allows
+  # far more), so 10 phone photos (~10k tokens) fit in one chat.
+  imageMaxTokens: 1024
   # q8_0 halves the KV cache against f16 with almost no quality loss. It
   # needs flash attention, which the Vulkan backend has on every GPU.
   cacheType: q8_0
-  # One request at a time: a second slot would split the 32k context in
-  # half. HolmesGPT and LibreChat queue behind each other.
+  # One request at a time: a second slot would split the context in half.
+  # HolmesGPT and LibreChat queue behind each other.
   parallel: 1
   # CPU threads for the little work that stays on the CPU.
   threads: 4
@@ -47,4 +92,6 @@ llamaCpp:
       cpu: "1"
       memory: 2Gi
     limits:
-      memory: 8Gi
+      # The model files are memory-mapped while loaded (up to ~6.6 GB for
+      # the 9B plus its projector), on top of the router and buffers.
+      memory: 12Gi

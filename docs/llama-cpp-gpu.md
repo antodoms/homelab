@@ -27,31 +27,54 @@ currently owns the card.
 
 ## What to expect
 
-One model is loaded at a time, and one request runs at a time
-(`--parallel 1`), so HolmesGPT and LibreChat queue behind each other.
+llama.cpp runs in **router mode**: one server lists several models (the
+presets in `llamaCpp.models`, `addons/llama-cpp/values.yaml`) and loads the
+one a request names. `--models-max 1`: only one fits on the 8 GB card, so a
+request for the other model unloads the current one first, and requests wait
+in line meanwhile. One request runs at a time (`--parallel 1`), so
+HolmesGPT and LibreChat queue behind each other.
 
-The default is **Qwen3-4B-Instruct-2507** (Q4_K_M, Apache-2.0) with a 32k
-context, because HolmesGPT's prompts (tool descriptions plus tool output)
-need about that much. VRAM budget on 8 GB:
+Both models are **Qwen3.5** (Apache-2.0, 2026), which reads photos as well
+as text. With `hf-repo`, llama.cpp downloads each model's vision projector
+(`mmproj-F16.gguf`) with it. Qwen3.5 has full attention in only 8 of its 32
+layers; the others are linear-attention layers with a fixed-size state, so
+the KV cache is a quarter of a normal model's.
 
-| Part | Size |
-|---|---|
-| Weights, Q4_K_M | ~2.5 GB |
-| KV cache, 32768 tokens at q8_0 | ~2.4 GB (f16 would be ~4.8 GB) |
-| Compute buffers | ~0.5 GB |
-| **Total** | **~5.5 GB** |
+| Model | Role | Context | Weights (Q4_K_M) | Projector | KV cache (q8_0) | Est. total |
+|---|---|---|---|---|---|---|
+| `qwen3.5-4b` | Default, loaded at start, HolmesGPT | 32k | 2.55 GiB | 0.63 GiB | 0.53 GiB | ~4.7 GiB |
+| `qwen3.5-9b` | Photos and harder questions, LibreChat only | 16k | 5.29 GiB | 0.86 GiB | 0.27 GiB | ~7.4 GiB |
 
-An 8B model (~5 GB of weights) only fits with a 16k context, which is too
-small for HolmesGPT, so the shared server uses the 4B model. To change the
-model, edit `llamaCpp.hfRepo` / `alias` / `ctxSize` in
-`addons/llama-cpp/values.yaml`, and keep HolmesGPT's `modelList` and
-`OVERRIDE_MAX_CONTENT_SIZE` and LibreChat's `defaultModels` in step.
+Weights and projector are the file sizes on Hugging Face (unsloth's GGUFs);
+the totals add an estimated ~1 GiB of compute buffers and are unmeasured.
+Layers aren't pinned to the GPU: llama.cpp's `--fit` (on by default) counts
+the projector's worst case and puts as many layers on the GPU as fit, with
+a 1 GiB margin (384 MiB for the 9B), and leaves any rest on the CPU instead
+of failing. The log line `offloaded N/33 layers to GPU` shows how it went;
+if the 9B shows fewer than 33, it runs slower but works.
+
+The 4B answers without thinking first (`reasoning = off`), which keeps
+HolmesGPT's tool calls quick. The 9B thinks, capped at 2048 tokens
+(`reasoning-budget`). Each photo is limited to 1024 tokens
+(`--image-max-tokens`), so about 10 photos fit in one chat.
+
+The models only reply in text: they can describe and compare photos, not
+make images.
+
+To change a model, edit its entry in `llamaCpp.models`; the 4B's name and
+context are also in HolmesGPT's `modelList` and `OVERRIDE_MAX_CONTENT_SIZE`,
+and LibreChat lists the names in `defaultModels`.
+
+Router mode also has API calls to download, load, unload and delete models
+(`/models`). Like the chat API they have no login; only HolmesGPT and
+LibreChat are allowed in by the network policy, once it is enforced.
 
 Speed is an estimate until measured: llama.cpp's Vulkan benchmark on an
 RX 470 gives about 40 tokens/s generation and about 200 tokens/s prompt
 reading for a 7B Q4_0 model
-([llama.cpp discussion 10879](https://github.com/ggml-org/llama.cpp/discussions/10879));
-a 4B model should be faster. Ollama ran qwen3:8b at ~30 tokens/s here. A full
+([llama.cpp discussion 10879](https://github.com/ggml-org/llama.cpp/discussions/10879)).
+Qwen3-4B (text only, before 2027-01-01) ran at 39.8 tokens/s here, and
+Ollama's qwen3:8b at ~30. A full
 32k HolmesGPT prompt can take a minute or two to read the first time;
 llama.cpp reuses the cached prefix on the next call.
 
@@ -154,37 +177,80 @@ the card still came up fine in Talos (2026-12-30). Restarting only the VM
 
 ### 3. llama.cpp
 
-ArgoCD syncs `addons/llama-cpp`. The pod waits for `devic.es/gpu` (and, on
-the switch from Ollama, for the Ollama pod to be gone), then downloads the
-model (~2.5 GB) before `/health` turns ready. Check:
+ArgoCD syncs `addons/llama-cpp`. The pod waits for `devic.es/gpu`, starts
+the router (its `/health` is ready straight away), then downloads and loads
+the 4B in the background (~3.4 GB with its projector, a few minutes). The 9B
+(~6.6 GB) downloads the first time someone picks it. Check:
 
 ```sh
 kubectl get node talos-worker-02 -o jsonpath='{.status.allocatable.devic\.es/gpu}'; echo   # 1
 kubectl -n llama-cpp get pods,pvc
-kubectl -n llama-cpp logs deploy/llama-cpp | grep -i -E 'vulkan|offloaded|KV|error' | head -20
+kubectl -n llama-cpp port-forward svc/llama-cpp 8080 &
+curl -s localhost:8080/models | python3 -c 'import sys,json; [print(m["id"], m["status"]["value"], m.get("architecture",{}).get("input_modalities")) for m in json.load(sys.stdin)["data"]]'
 ```
 
-The log should name the RX 470 as a Vulkan device and say
-`offloaded 37/37 layers to GPU`. Then a quick test with tokens/s:
+`qwen3.5-4b` should go from `downloading` to `loaded` with
+`['text', 'image']`. The model's own log lines are in the pod log:
 
 ```sh
-kubectl -n llama-cpp port-forward svc/llama-cpp 8080 &
-curl -s localhost:8080/v1/chat/completions -H 'Content-Type: application/json' \
-  -d '{"model":"qwen3-4b","messages":[{"role":"user","content":"Say hi"}]}' \
-  | python3 -c 'import sys,json; r=json.load(sys.stdin); print(r["choices"][0]["message"]["content"]); print(r.get("timings"))'
-kill %1
+kubectl -n llama-cpp logs deploy/llama-cpp | grep -i -E 'vulkan|offloaded|mmproj|fit|error' | head -30
 ```
 
+They should name the RX 470 as a Vulkan device and say
+`offloaded 33/33 layers to GPU`. Then a text test and a photo test with a
+public test picture (a 1969 newspaper front page from llama.cpp's repo):
+
+```sh
+curl -s localhost:8080/v1/chat/completions -H 'Content-Type: application/json' \
+  -d '{"model":"qwen3.5-4b","messages":[{"role":"user","content":"Say hi"}]}' \
+  | python3 -c 'import sys,json; r=json.load(sys.stdin); print(r["choices"][0]["message"]["content"]); print(r.get("timings"))'
+
+curl -s -o /tmp/test-1.jpeg https://raw.githubusercontent.com/ggml-org/llama.cpp/b11749/tools/mtmd/test-1.jpeg
+python3 - <<'PY' > /tmp/photo-test.json
+import base64, json
+img = base64.b64encode(open("/tmp/test-1.jpeg", "rb").read()).decode()
+print(json.dumps({"model": "qwen3.5-4b", "messages": [{"role": "user", "content": [
+  {"type": "text", "text": "What is the headline of this newspaper?"},
+  {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + img}}]}]}))
+PY
+curl -s localhost:8080/v1/chat/completions -H 'Content-Type: application/json' -d @/tmp/photo-test.json \
+  | python3 -c 'import sys,json; r=json.load(sys.stdin); print(r["choices"][0]["message"]["content"]); print(r.get("timings"))'
+```
+
+The answer should be "MEN WALK ON MOON". Run the photo test again with
+`"model": "qwen3.5-9b"` (in `/tmp/photo-test.json`) to check the 9B: the
+first time it downloads, then swaps in, so it can take several minutes.
+Afterwards, check its `offloaded N/33` line in the log. Finish with
+`kill %1`.
+
 `timings.predicted_per_second` is generation speed. Prometheus-style
-metrics are at `/metrics`.
+metrics are at `/metrics?model=qwen3.5-4b`.
+
+The text-only Qwen3-4B from before router mode stays in `/models` (about
+2.5 GB). Once the new models work, delete it:
+
+```sh
+kubectl -n llama-cpp exec deploy/llama-cpp -- sh -c 'ls /models; find /models -maxdepth 1 -iname "*qwen3-4b-instruct-2507*" -exec rm -rv {} +'
+```
 
 If `allocatable devic.es/gpu` shows 0 or nothing while the card is fine
 (`talosctl dmesg | grep amdgpu`), restart the plugin:
 `kubectl -n kube-system rollout restart ds/gpu-device-plugin`.
 
-If llama.cpp fails to start with a flash-attention or KV-cache error, set
-`cacheType: f16` and `ctxSize: 16384` in `addons/llama-cpp/values.yaml` as a
-stopgap (f16 at 32k would not fit next to the model).
+If a model fails to load with a flash-attention or KV-cache error, set
+`cacheType: f16` in `addons/llama-cpp/values.yaml` as a stopgap (the KV
+cache doubles: ~1 GiB for the 4B at 32k).
+
+If the 9B fails with an out-of-memory error while reading a photo, lower
+`imageMaxTokens` (for example to 768), or switch the 9B to `Q4_K_S`
+(0.27 GiB smaller).
+
+### Going back to the text-only model
+
+Revert the PR that switched to router mode (2027-01-01): llama.cpp then
+serves Qwen3-4B-Instruct-2507 again (still in `/models` unless deleted,
+otherwise downloaded again), and HolmesGPT and LibreChat go back to
+`qwen3-4b`.
 
 ### Going back to Ollama
 

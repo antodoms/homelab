@@ -1,0 +1,26 @@
+{{- /*
+  llama.cpp router presets: one section per model in llamaCpp.models
+  (values.yaml). The section name is the model name clients send. Keys are
+  llama-server options without the leading dashes.
+*/}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: llama-cpp-models
+data:
+  models.ini: |
+    version = 1
+
+    [*]
+    ; Hide the plain cache entry of a model a preset already lists.
+    dedup-cache-models = true
+    {{- range .Values.llamaCpp.models }}
+
+    [{{ .name }}]
+    hf-repo = {{ .hfRepo }}
+    ctx-size = {{ .ctxSize }}
+    load-on-startup = {{ .loadOnStartup | default false }}
+    {{- range $k, $v := .options }}
+    {{ $k }} = {{ $v }}
+    {{- end }}
+    {{- end }}
