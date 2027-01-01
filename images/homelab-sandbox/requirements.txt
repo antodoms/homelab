@@ -1,0 +1,29 @@
+# Python libraries preinstalled in the sandbox (the private side has no
+# internet, so it can only use what is here). Versions pinned; bump by PR.
+numpy==2.6.0
+pandas==3.1.2
+scipy==1.18.1
+sympy==1.14.0
+matplotlib==3.11.2
+seaborn==0.13.2
+pillow==13.0.0
+pillow-heif==1.9.0
+opencv-python-headless==5.1.0.95
+scikit-image==0.26.0
+imageio==2.39.0
+qrcode==8.3.1
+openpyxl==3.1.5
+xlsxwriter==3.3.8
+python-docx==1.2.0
+python-pptx==1.0.2
+reportlab==5.2.0
+pypdf==7.4.2
+pdfplumber==0.11.11
+beautifulsoup4==4.15.0
+lxml==6.2.1
+pyyaml==6.0.5
+jinja2==3.1.6
+markdown==3.11.5
+tabulate==0.10.0
+requests==2.34.2
+pymongo==4.20.3

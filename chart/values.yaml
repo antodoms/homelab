@@ -150,6 +150,12 @@ librechat:
   enable: true
   createNamespace: true
 
+# Internet side of the homelab chat's code sandbox (fetcher + SearXNG),
+# used only for tool calls approved in the chat: see docs/sandbox.md
+sandbox:
+  enable: true
+  createNamespace: true
+
 # Homebridge - HomeKit bridge with the node's network (mDNS). Waits for the old
 # LXC's data before it starts: see docs/homebridge.md
 homebridge:

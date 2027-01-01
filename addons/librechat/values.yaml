@@ -50,32 +50,32 @@ librechat:
     limits:
       memory: 1Gi
 
-# Photo tools: a sidecar MCP server that lets the model make collages and
-# run Python on the chat's photos in a sandbox (no network, memory/CPU
-# limits). Code in files/photo-tools; docs/librechat.md "Photo tools".
-photoTools:
+# Code sandbox: a sidecar MCP server (images/homelab-sandbox) that lets the
+# model run its own Python/bash, offline, on the chat's files, and reach
+# the internet only through tool calls the user approves (the fetcher and
+# SearXNG in addons/sandbox). docs/sandbox.md.
+sandbox:
   enable: true
-  # Stock Python; Pillow is installed by an init container (pinned by hash).
-  image: python:3.13.18-slim-bookworm
-  pillow:
-    version: "13.0.0"
-    # pillow-13.0.0-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl
-    sha256: 5f56499c1a74d2b862beb0c33b8016f99d095858455df9d21583bbbc1c15b582
-  sandbox:
-    # Per job (one collage or script). The container limit below is the
-    # hard ceiling for the server plus one job.
-    memoryMB: 1200
-    cpuSeconds: 60
-    wallSeconds: 90
-    # Scratch space for jobs; each job's folder is deleted when it ends.
-    workSize: 1Gi
+  # Built by .github/workflows/sandbox-image.yaml; same tag as addons/sandbox.
+  image: ghcr.io/antodoms/homelab-sandbox:0.1.0
+  fetcherURL: http://sandbox-fetcher.sandbox.svc.cluster.local:8080
+  searxngURL: http://searxng.sandbox.svc.cluster.local:8080
+  limits:
+    # Per run of the model's code. One run at a time.
+    memoryMB: 2048
+    cpuSeconds: 120
+    wallSeconds: 150
+  # Chat folders and download links: memory-backed (they count toward the
+  # memory limit below, and a full folder gives "no space" instead of
+  # evicting the pod). Emptied when the pod restarts.
+  workSize: 1Gi
   resources:
     requests:
       cpu: 50m
-      memory: 64Mi
+      memory: 128Mi
     limits:
       cpu: "2"
-      memory: 1536Mi
+      memory: 4Gi
 
 mongodb:
   # LibreChat's database (users, chats). Mongo 5+ needs AVX; the Talos VMs
