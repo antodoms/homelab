@@ -69,3 +69,15 @@ rbac:
       resources: ["*"]
     - apiGroups: [autoscaling.k8s.io]
       resources: ["*"]
+
+# Critical app: stays off nodes labelled homelab/critical-apps=avoid
+# (talos-worker-00 on hp-gpu), so it keeps running when that server is off.
+# See docs/critical-apps.md. Set to {} to let it run anywhere.
+affinity:
+  nodeAffinity:
+    requiredDuringSchedulingIgnoredDuringExecution:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: homelab/critical-apps
+              operator: NotIn
+              values: ["avoid"]

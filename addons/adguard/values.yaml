@@ -107,4 +107,13 @@ nodeSelector: {}
 
 tolerations: []
 
-affinity: {}
+# Critical app (home DNS): stays off nodes labelled homelab/critical-apps=avoid
+# (talos-worker-00 on hp-gpu), see docs/critical-apps.md.
+affinity:
+  nodeAffinity:
+    requiredDuringSchedulingIgnoredDuringExecution:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: homelab/critical-apps
+              operator: NotIn
+              values: ["avoid"]

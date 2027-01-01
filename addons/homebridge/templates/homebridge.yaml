@@ -31,6 +31,10 @@ spec:
       labels:
         app.kubernetes.io/name: homebridge
     spec:
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       # HomeKit needs mDNS (multicast) on the home LAN, and the iPhone/hub
       # talks straight to the bridge port, so the pod uses the node's network.
       # If the pod moves to another node, it announces its new address over

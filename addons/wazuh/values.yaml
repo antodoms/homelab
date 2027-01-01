@@ -13,6 +13,17 @@ wazuh:
   # Wazuh Manager
   wazuh:
     master:
+      # Critical app: manager, indexer and dashboard stay off nodes labelled
+      # homelab/critical-apps=avoid (talos-worker-00 on hp-gpu), so security
+      # events keep flowing when that server is off. See docs/critical-apps.md.
+      affinity: &critical
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: homelab/critical-apps
+                    operator: NotIn
+                    values: ["avoid"]
       # Certs are mounted with subPath and only read at startup; restart on renewal.
       # (Password changes restart the pod via autoreload checksums, below.)
       annotations:
@@ -171,6 +182,7 @@ wazuh:
   # Wazuh Indexer (OpenSearch)
   indexer:
     replicas: 1
+    affinity: *critical
     annotations:
       secret.reloader.stakater.com/reload: "node-tls,admin-tls"
     # Init container to set vm.max_map_count (required by OpenSearch)
@@ -390,6 +402,7 @@ wazuh:
   # Wazuh Dashboard (OpenSearch Dashboards)
   dashboard:
     replicas: 1
+    affinity: *critical
     annotations:
       secret.reloader.stakater.com/reload: "dashboard-tls"
     resources:

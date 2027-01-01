@@ -82,8 +82,31 @@ descheduler:
             cpu: 10
             memory: 10
             pods: 10
+          # Also leave out the critical apps, which may not run on
+          # talos-worker-00 (docs/critical-apps.md). That node will often be
+          # the emptiest, and this plugin only checks that an evicted pod fits
+          # *some* node, not the empty one: a critical pod would be evicted to
+          # make room there, then land on the other Z440 again, hour after
+          # hour. Non-critical pods still move to talos-worker-00 as before.
           evictableNamespaces:
-            exclude: *protected
+            exclude:
+            - kube-system
+            - openebs
+            - llama-cpp
+            - wazuh
+            - logging
+            - envoy-gateway-system
+            - ingress-nginx
+            - metallb-system
+            # critical apps
+            - adguard
+            - argocd
+            - cert-manager
+            - claude-agent
+            - falco
+            - homebridge
+            - kube-prometheus-stack
+            - unifi
 
       - name: RemovePodsViolatingNodeAffinity
         args:

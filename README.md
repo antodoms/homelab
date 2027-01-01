@@ -64,7 +64,7 @@ etcd has three members and every volume can keep three copies.
 
 | Node | Proxmox server | VM | vCPU / RAM | Extras |
 |------|----------------|----|------------|--------|
-| talos-worker-00 | hp-gpu | 300 | 24 / 144 GB | |
+| talos-worker-00 | hp-gpu | 300 | 24 / 80 GB | No critical apps ([docs](docs/critical-apps.md)) |
 | talos-worker-02 | hp-z-server-a | 302 | 16 / 72 GB | RX 470 passed through, `siderolabs/amdgpu` extension |
 | talos-worker-06 | hp-z-server-b | 303 | 16 / 48 GB | |
 

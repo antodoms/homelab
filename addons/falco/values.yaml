@@ -41,6 +41,17 @@ falco:
   falcosidekick:
     enabled: true
     replicaCount: 1
+    # Critical app (carries Falco events to Wazuh and Alertmanager): stays off
+    # nodes labelled homelab/critical-apps=avoid (talos-worker-00 on hp-gpu).
+    # Falco itself is a DaemonSet and runs everywhere. See docs/critical-apps.md.
+    affinity:
+      nodeAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          nodeSelectorTerms:
+            - matchExpressions:
+                - key: homelab/critical-apps
+                  operator: NotIn
+                  values: ["avoid"]
     serviceMonitor:
       enabled: true
     grafana:

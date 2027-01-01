@@ -25,6 +25,17 @@ loki:
       delete_request_store: filesystem
   singleBinary:
     replicas: 1
+    # Critical app: stays off nodes labelled homelab/critical-apps=avoid
+    # (talos-worker-00 on hp-gpu), see docs/critical-apps.md. Merged with the
+    # chart's default pod anti-affinity.
+    affinity:
+      nodeAffinity: &criticalNodeAffinity
+        requiredDuringSchedulingIgnoredDuringExecution:
+          nodeSelectorTerms:
+            - matchExpressions:
+                - key: homelab/critical-apps
+                  operator: NotIn
+                  values: ["avoid"]
     persistence:
       size: 20Gi
       storageClass: mayastor-sc
@@ -52,6 +63,9 @@ alloy:
   controller:
     type: deployment
     replicas: 1
+    # Critical app (the only log shipper), see docs/critical-apps.md.
+    affinity:
+      nodeAffinity: *criticalNodeAffinity
   alloy:
     configMap:
       content: |

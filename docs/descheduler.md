@@ -32,6 +32,10 @@ Addon: `addons/descheduler` (ArgoCD app `descheduler`, namespace `descheduler`).
 - DaemonSets, system-critical pods, and these namespaces: kube-system, openebs,
   llama-cpp (pinned to the GPU on talos-worker-02), wazuh, logging,
   envoy-gateway-system, ingress-nginx, metallb-system.
+- For balancing (`LowNodeUtilization`) also the critical apps, which may not
+  run on `talos-worker-00` ([critical-apps.md](critical-apps.md)). They are
+  still spread over the two Z440s by `RemoveDuplicates`, and moved off
+  `talos-worker-00` by `RemovePodsViolatingNodeAffinity` if one lands there.
 - Pods younger than 1 hour, so nothing bounces between nodes.
 - At most 5 pods per run (3 per node, 2 per namespace). After a node comes back
   it fills up over roughly an hour.

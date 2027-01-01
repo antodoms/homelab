@@ -40,6 +40,18 @@ kube-prometheus-stack:
 
   prometheus:
     prometheusSpec:
+      # Critical app: stays off nodes labelled homelab/critical-apps=avoid
+      # (talos-worker-00 on hp-gpu), so metrics and alerts keep working when
+      # that server is off. Reused below for every pod of this chart.
+      # See docs/critical-apps.md.
+      affinity: &critical
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: homelab/critical-apps
+                    operator: NotIn
+                    values: ["avoid"]
       # Sized from real use (7-day peak ~224m CPU / 1.4Gi), so the scheduler
       # and the descheduler count Prometheus. No limit: an OOM kill would lose
       # the WAL replay time.
@@ -84,6 +96,8 @@ kube-prometheus-stack:
         {{- end }}
 
   alertmanager:
+    alertmanagerSpec:
+      affinity: *critical
     config:
       # The Telegram receiver and route.receiver come from SOPS
       # (config/secrets/homelab.enc.yaml). A child route below that names no
@@ -242,11 +256,13 @@ kube-prometheus-stack:
                 summary: "Root filesystem on {{ $labels.host }} is {{ $value | humanizePercentage }} full"
 
   prometheusOperator:
+    affinity: *critical
     admissionWebhooks:
       failurePolicy: Ignore
 
   ## additional configuration options available here: https://github.com/prometheus-community/helm-charts/blob/main/charts/kube-prometheus-stack/values.yaml
   grafana:
+    affinity: *critical
     # client_secret is supplied via config/secrets/homelab.enc.yaml (SOPS-encrypted
     # at rest) — the chart's client-side check can't see that, so it flags it as a
     # plaintext leak. Disabling since the actual leak protection is SOPS, not this.
@@ -347,3 +363,6 @@ kube-prometheus-stack:
           editable: true
           options:
             path: /var/lib/grafana/dashboards/default
+
+  kube-state-metrics:
+    affinity: *critical
