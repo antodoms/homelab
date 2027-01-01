@@ -52,7 +52,8 @@ llamaCpp:
         min-p: "0"
         presence-penalty: "1.5"
     # Bigger model for photos and harder questions, picked in LibreChat.
-    # 16k context so it fits whole on the GPU; thinks before it answers,
+    # 16k context so it fits whole on the GPU (maxContextTokens in
+    # addons/librechat/templates/configmap.yaml leaves room for output); thinks before it answers,
     # capped at 2048 thinking tokens so replies don't take minutes.
     - name: qwen3.5-9b
       hfRepo: unsloth/Qwen3.5-9B-GGUF:Q4_K_M
@@ -71,8 +72,9 @@ llamaCpp:
         fit-target: "384"
   modelsMax: 1
   # Photos are cut to at most this many tokens each (Qwen's default allows
-  # far more), so 10 phone photos (~10k tokens) fit in one chat.
-  imageMaxTokens: 1024
+  # far more), so 10 phone photos (~7.7k tokens) plus the tools and the
+  # 9B's thinking fit in its 16k (LibreChat caps its input at 11.5k).
+  imageMaxTokens: 768
   # q8_0 halves the KV cache against f16 with almost no quality loss. It
   # needs flash attention, which the Vulkan backend has on every GPU.
   cacheType: q8_0

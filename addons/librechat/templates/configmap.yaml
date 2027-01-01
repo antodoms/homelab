@@ -84,6 +84,15 @@ data:
           preset:
             endpoint: "llama.cpp"
             model: "qwen3.5-9b"
+            # LibreChat's own table gives Qwen3.5 a 262k window (the cloud
+            # model), so it never trimmed a chat and llama.cpp's 16k ran out
+            # mid tool call. Input is capped at 11.5k, leaving ~4.8k for
+            # thinking (up to 2048) and the script. Keep it in step with
+            # ctxSize in addons/llama-cpp/values.yaml.
+            maxContextTokens: 11500
+            # Photos go to the model once, with the message they came in;
+            # later turns work on them through the sandbox's uploads/.
+            resendFiles: false
             promptPrefix: "You are the homelab assistant. Do tasks yourself with the sandbox tools: write code, run it, read the result, fix errors, and give the user the finished files with their links."
         - name: homelab-assistant-4b
           label: "Homelab assistant (4B, quicker)"
@@ -94,6 +103,9 @@ data:
           preset:
             endpoint: "llama.cpp"
             model: "qwen3.5-4b"
+            # 32k in llama.cpp, no thinking: 28k in, ~4.7k out.
+            maxContextTokens: 28000
+            resendFiles: false
             promptPrefix: "You are the homelab assistant. Do tasks yourself with the sandbox tools: write code, run it, read the result, fix errors, and give the user the finished files with their links."
     {{- end }}
     endpoints:
