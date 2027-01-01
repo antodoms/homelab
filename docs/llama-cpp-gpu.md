@@ -75,6 +75,13 @@ weights into normal RAM, where the CPU runs them (8 threads). On a similar
 with Vulkan it is untested. Its log line shows how many layers went to the
 GPU and how much stayed on the CPU.
 
+First measurement (2027-01-01, with mmap): prompt 98 tok/s, generation
+5.4 tok/s, no errors. The log warned that CPU-side weights were mmapped,
+which stops llama.cpp repacking them for its AVX2 kernels, so the preset now
+sets `load-mode = none` (weights read into RAM) and `log-verbosity = 4` to
+show how `--fit` split the model. The worker's CPU has AVX2/FMA (checked
+from a pod), so the VM's CPU type isn't the limit.
+
 It reads text only. It always thinks before it answers; the preset sets
 `reasoning_effort` to `low` (in `chat-template-kwargs`) to keep that short.
 Use `medium` for harder code, at the cost of slower replies. The pod's
