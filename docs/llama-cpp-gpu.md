@@ -44,6 +44,7 @@ the KV cache is a quarter of a normal model's.
 |---|---|---|---|---|---|---|
 | `qwen3.5-4b` | Default, loaded at start, HolmesGPT | 32k | 2.55 GiB | 0.63 GiB | 0.53 GiB | ~4.7 GiB |
 | `qwen3.5-9b` | Photos and harder questions, LibreChat only | 16k | 5.29 GiB | 0.86 GiB | 0.27 GiB | ~7.4 GiB |
+| `gpt-oss-20b` | Scripts and harder text questions, LibreChat only, **no photos** | 32k | ~12 GiB (MXFP4), split GPU + RAM | none | ~0.4 GiB | ~6-7 GiB on the GPU, the rest in RAM |
 
 Weights and projector are the file sizes on Hugging Face (unsloth's GGUFs);
 the totals add an estimated ~1 GiB of compute buffers and are unmeasured.
@@ -60,6 +61,29 @@ HolmesGPT's tool calls quick. The 9B thinks, capped at 2048 tokens
 
 The models only reply in text: they can describe and compare photos, not
 make images.
+
+### gpt-oss 20B (GPU + RAM)
+
+`gpt-oss-20b` is OpenAI's open-weight model (Apache-2.0,
+[ggml-org/gpt-oss-20b-GGUF](https://huggingface.co/ggml-org/gpt-oss-20b-GGUF)).
+It is a mixture-of-experts model: 21B parameters, of which only ~3.6B are
+used for each token. Its ~12 GB file doesn't fit on the 8 GB card, so
+`--fit` keeps the attention layers and KV cache on the GPU and moves expert
+weights into normal RAM, where the CPU runs them (8 threads). On a similar
+8 GB card (a CUDA Quadro K5200) this gave 15-16 tokens/s at 16k context
+([report](https://github.com/1Our/gpt-oss-20b-kepler-k5200)); on the RX 470
+with Vulkan it is untested. Its log line shows how many layers went to the
+GPU and how much stayed on the CPU.
+
+It reads text only. It always thinks before it answers; the preset sets
+`reasoning_effort` to `low` (in `chat-template-kwargs`) to keep that short.
+Use `medium` for harder code, at the cost of slower replies. The pod's
+memory limit is 20 GiB for it (talos-worker-02 has 72 GB). The first pick
+downloads ~12 GB.
+
+Threads and the KV cache type are in the preset's `[*]` section, not on the
+command line, because command-line options win over a model's own
+settings; that is how gpt-oss gets 8 threads while the others keep 4.
 
 To change a model, edit its entry in `llamaCpp.models`; the 4B's name and
 context are also in HolmesGPT's `modelList` and `OVERRIDE_MAX_CONTENT_SIZE`,
@@ -220,8 +244,18 @@ curl -s localhost:8080/v1/chat/completions -H 'Content-Type: application/json' -
 The answer should be "MEN WALK ON MOON". Run the photo test again with
 `"model": "qwen3.5-9b"` (in `/tmp/photo-test.json`) to check the 9B: the
 first time it downloads, then swaps in, so it can take several minutes.
-Afterwards, check its `offloaded N/33` line in the log. Finish with
-`kill %1`.
+Afterwards, check its `offloaded N/33` line in the log.
+
+For gpt-oss (the first run downloads ~12 GB, so allow 10 minutes or more):
+
+```sh
+curl -s -m 1800 localhost:8080/v1/chat/completions -H 'Content-Type: application/json' \
+  -d '{"model":"gpt-oss-20b","messages":[{"role":"user","content":"Write a Python function that checks whether a number is prime."}]}' \
+  | python3 -c 'import sys,json; r=json.load(sys.stdin); print(r["choices"][0]["message"]["content"]); print(r.get("timings"))'
+kubectl -n llama-cpp logs deploy/llama-cpp | grep -i -E 'gpt-oss|offloaded|fit|CPU_Mapped|Vulkan0 model buffer|error' | tail -20
+```
+
+Finish with `kill %1`.
 
 `timings.predicted_per_second` is generation speed. Prometheus-style
 metrics are at `/metrics?model=qwen3.5-4b`.
@@ -240,6 +274,15 @@ If `allocatable devic.es/gpu` shows 0 or nothing while the card is fine
 If a model fails to load with a flash-attention or KV-cache error, set
 `cacheType: f16` in `addons/llama-cpp/values.yaml` as a stopgap (the KV
 cache doubles: ~1 GiB for the 4B at 32k).
+
+If only gpt-oss fails with a flash-attention or KV-cache error (its
+attention "sinks" are newer in the Vulkan backend), give it its own
+`cache-type-k: f16` and `cache-type-v: f16` under its `options` instead; if
+it still fails, add `flash-attn: "off"` there too. If it is killed for
+memory (`OOMKilled` in `kubectl -n llama-cpp describe pod`), raise
+`resources.limits.memory`. If it is too slow to be useful, remove its entry
+from `llamaCpp.models`, `defaultModels` and the LibreChat model spec, and
+delete its files from `/models/hf`.
 
 If the 9B fails with an out-of-memory error while reading a photo, lower
 `imageMaxTokens` (for example to 512), or switch the 9B to `Q4_K_S`

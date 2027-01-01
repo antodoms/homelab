@@ -53,14 +53,10 @@ spec:
             - {{ .Values.llamaCpp.modelsMax | quote }}
             - --parallel
             - {{ .Values.llamaCpp.parallel | quote }}
-            - --threads
-            - {{ .Values.llamaCpp.threads | quote }}
+            # Threads and the KV cache type are in the preset's [*] section
+            # instead: command-line options here beat a model's own setting.
             - --flash-attn
             - "on"
-            - --cache-type-k
-            - {{ .Values.llamaCpp.cacheType }}
-            - --cache-type-v
-            - {{ .Values.llamaCpp.cacheType }}
             - --image-max-tokens
             - {{ .Values.llamaCpp.imageMaxTokens | quote }}
             # OpenAI-style tool calling via the model's chat template.

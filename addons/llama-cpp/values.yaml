@@ -22,7 +22,7 @@ llamaCpp:
   # at a time, so asking for the other model unloads the current one first
   # (a swap takes several seconds; requests wait in line meanwhile).
   #
-  # Both are Qwen3.5 (Apache-2.0), which reads photos as well as text. `-hf`
+  # The Qwen3.5 models (Apache-2.0) read photos as well as text. `-hf`
   # fetches each model's vision projector (mmproj-F16, ~0.7-0.9 GB) with it.
   # Qwen3.5 has full attention in only 8 of its 32 layers (the rest are
   # linear "Gated DeltaNet" layers with a fixed-size state), so its KV cache
@@ -31,6 +31,7 @@ llamaCpp:
   # VRAM (8 GB), file sizes from Hugging Face, the rest estimated:
   #   qwen3.5-4b: 2.55 GiB weights + 0.63 mmproj + 0.53 KV (32k) + ~1 buffers ~ 4.7 GiB
   #   qwen3.5-9b: 5.29 GiB weights + 0.86 mmproj + 0.27 KV (16k) + ~1 buffers ~ 7.4 GiB
+  #   gpt-oss-20b: ~12 GiB weights (MXFP4), split GPU/CPU by --fit, no mmproj
   # Layers aren't pinned to the GPU: llama.cpp's --fit (on by default) puts
   # as many on the GPU as fit with the vision projector's worst case and a
   # margin, and leaves the rest on the CPU instead of running out of VRAM.
@@ -70,6 +71,31 @@ llamaCpp:
         # Leave less spare VRAM than fit's default 1 GiB, so the 9B stays
         # whole on the card.
         fit-target: "384"
+    # OpenAI's gpt-oss 20B (Apache-2.0), text only, picked in LibreChat for
+    # scripts and harder text questions. It is a mixture-of-experts model:
+    # 21B parameters, but only ~3.6B are used per token, so it runs fast
+    # enough with most of it in normal RAM. The MXFP4 file is ~12 GB, too big
+    # for the 8 GB card: --fit keeps the attention layers and KV cache on
+    # the GPU and moves expert weights to the CPU until it fits (reported on
+    # a similar 8 GB card: ~6.7 GiB on the GPU, 15-16 tok/s). Only 12 of its
+    # 24 layers have full attention (the rest see 128 tokens), so 32k of
+    # q8_0 KV cache is only ~0.4 GiB.
+    - name: gpt-oss-20b
+      hfRepo: ggml-org/gpt-oss-20b-GGUF
+      ctxSize: 32768
+      loadOnStartup: false
+      options:
+        # gpt-oss always thinks first; "low" keeps that short. Use "medium"
+        # for harder code (slower replies).
+        chat-template-kwargs: '{"reasoning_effort":"low"}'
+        # OpenAI's recommended sampling.
+        temp: "1.0"
+        top-p: "1.0"
+        top-k: "0"
+        min-p: "0"
+        # The experts run on the CPU, so more threads than the other
+        # models' 4 (the VM has 16 real cores).
+        threads: "8"
   modelsMax: 1
   # Photos are cut to at most this many tokens each (Qwen's default allows
   # far more), so 10 phone photos (~7.7k tokens) plus the tools and the
@@ -81,7 +107,9 @@ llamaCpp:
   # One request at a time: a second slot would split the context in half.
   # HolmesGPT and LibreChat queue behind each other.
   parallel: 1
-  # CPU threads for the little work that stays on the CPU.
+  # CPU threads for the little work that stays on the CPU (gpt-oss-20b
+  # sets its own). Written to the preset's [*] section, so a model's
+  # options can override it, like cacheType.
   threads: 4
   storage:
     # Models are re-downloadable, so they go on the node's own system disk
@@ -94,6 +122,7 @@ llamaCpp:
       cpu: "1"
       memory: 2Gi
     limits:
-      # The model files are memory-mapped while loaded (up to ~6.6 GB for
-      # the 9B plus its projector), on top of the router and buffers.
-      memory: 12Gi
+      # The model files are memory-mapped while loaded (~12 GB for
+      # gpt-oss-20b, most of it read from RAM on every token), on top of
+      # the router and buffers. worker-02 has 72 GB.
+      memory: 20Gi
