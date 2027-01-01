@@ -12,7 +12,7 @@ flowchart TB
     subgraph nodes["Nodes: each is control plane + workloads + Mayastor storage"]
       direction LR
       subgraph hpgpu["hp-gpu (Proxmox)"]
-        w00["talos-worker-00<br/>VM 300<br/>24 vCPU / 144 GB"]
+        w00["talos-worker-00<br/>VM 300<br/>24 vCPU / 80 GB<br/>no critical apps"]
       end
       subgraph za["hp-z-server-a (Proxmox)"]
         w02["talos-worker-02<br/>VM 302<br/>16 vCPU / 72 GB<br/>RX 470 GPU"]
@@ -27,13 +27,14 @@ flowchart TB
       gitops["GitOps<br/>ArgoCD<br/>Image Updater<br/>Reloader"]
       storage["Storage<br/>OpenEBS Mayastor<br/>NFS (NAS)"]
       sec["Security<br/>Falco to Wazuh<br/>cert-manager<br/>trust-manager"]
-      obs["Observability<br/>Prometheus, Grafana,<br/>Alertmanager<br/>Loki + Alloy<br/>OpenTelemetry, VPA"]
-      ai["AI<br/>llama.cpp (GPU)<br/>LibreChat<br/>HolmesGPT"]
-      apps["Applications<br/>Media server (*arr apps)<br/>AdGuard<br/>Claude agent<br/>CloudNativePG operator"]
+      sched["Scheduling<br/>Descheduler<br/>VPA"]
+      obs["Observability<br/>Prometheus, Grafana,<br/>Alertmanager<br/>Loki + Alloy<br/>OpenTelemetry"]
+      ai["AI<br/>llama.cpp (GPU)<br/>LibreChat + code sandbox<br/>HolmesGPT"]
+      apps["Applications<br/>Media server (*arr apps)<br/>AdGuard, Homebridge,<br/>UniFi controller<br/>Claude agent<br/>CloudNativePG operator"]
     end
   end
   nodes -- run --> addons
-  nas[("ASUSTOR NAS<br/>media, backups")]
+  nas[("ASUSTOR NAS<br/>media, backups, Plex")]
   cluster -- NFS --- nas
 ```
 
@@ -67,6 +68,11 @@ etcd has three members and every volume can keep three copies.
 | talos-worker-00 | hp-gpu | 300 | 24 / 80 GB | No critical apps ([docs](docs/critical-apps.md)) |
 | talos-worker-02 | hp-z-server-a | 302 | 16 / 72 GB | RX 470 passed through, `siderolabs/amdgpu` extension |
 | talos-worker-06 | hp-z-server-b | 303 | 16 / 48 GB | |
+
+The hosts have 96 GB (hp-gpu) and 128 GB (each Z440) of RAM; the rest runs
+the other Proxmox guests. Proxmox VM sizes are changed by hand (`qm set`):
+the Terraform VM modules ignore changes, so `mem` in `homelab.json` is kept
+in step with Proxmox but doesn't resize anything.
 
 The `worker` in the hostnames is historical: the nodes were promoted from
 workers when the cluster was consolidated from nine VMs to three
@@ -113,7 +119,9 @@ date.
 | NFS | - | ASUSTOR NAS: media library and backups |
 
 Mayastor pools are moving from disks on the NAS to each server's local ZFS
-pool, so app writes no longer cross the network
+pool, so app writes no longer cross the network. talos-worker-00 and
+talos-worker-02 are moved; talos-worker-06 is next now that hp-z-server-b's
+mirror is repaired
 ([docs/storage-local-disks.md](docs/storage-local-disks.md)). Disk health on
 the Proxmox hosts is monitored as described in
 [docs/proxmox-disk-monitoring.md](docs/proxmox-disk-monitoring.md).
@@ -139,12 +147,20 @@ Sign-in to ArgoCD, Grafana, Wazuh and LibreChat goes through Zoho SSO.
 | OpenTelemetry Operator | 0.111.0 | Collector lifecycle management |
 | VPA | 4.11.0 | Vertical Pod Autoscaler |
 
+### Scheduling
+
+| Component | Version | Description |
+|-----------|---------|-------------|
+| Descheduler | 0.32.2 | Evens out pods across the three nodes every 10 minutes ([docs](docs/descheduler.md)) |
+| Critical-apps rule | - | Home network, front door, Argo CD, monitoring, logs and security apps never run on talos-worker-00, which gets switched off ([docs](docs/critical-apps.md)) |
+
 ### AI
 
 | Component | Version | Description |
 |-----------|---------|-------------|
-| llama.cpp | b11749 | Shared LLM server for HolmesGPT and LibreChat on the RX 470 (Vulkan) on talos-worker-02 ([docs](docs/llama-cpp-gpu.md)) |
-| LibreChat | v0.9.0 | Chat page for llama.cpp at `ai.homelab.home`, home network only ([docs](docs/librechat.md)) |
+| llama.cpp | b11749 | Shared LLM server on the RX 470 (Vulkan) on talos-worker-02, router mode with `qwen3.5-4b` (default, reads photos), `qwen3.5-9b` (reads photos) and `gpt-oss-20b` (text only, GPU + RAM) ([docs](docs/llama-cpp-gpu.md)) |
+| LibreChat | v0.9.0 | Chat page for llama.cpp at `ai.homelab.home`, home network only, with artifacts, chat search (Meilisearch) and document search (RAG API, embeddings server, pgvector) ([docs](docs/librechat.md)) |
+| Code sandbox | 0.1.1 | Lets the homelab chat write and run its own Python/bash and fetch public web pages; no personal data leaves the home ([docs](docs/sandbox.md)) |
 | HolmesGPT | 0.45.0 | AI troubleshooting agent the Claude agent can query, on the shared llama.cpp |
 | Claude agent | - | In-cluster Claude Code Remote Control server with read-only cluster access ([docs](docs/claude-agent.md)) |
 
@@ -155,9 +171,12 @@ Sign-in to ArgoCD, Grafana, Wazuh and LibreChat goes through Zoho SSO.
 | Media Server Operator | - | Sonarr, Radarr, Prowlarr, SABnzbd, Transmission, MediaFusion, with Configarr ([config](docs/media-server-config.md)) |
 | AdGuard | - | DNS-level ad blocking |
 | Homebridge | legacy-2026-12-22 (1.11) | HomeKit bridge with the node's network, UI at `homebridge.homelab.home` ([docs](docs/homebridge.md)) |
+| UniFi Network Application | 10.6.111 | Controller for the UniFi access points, with its own MongoDB ([docs](docs/unifi.md)) |
 | CloudNativePG | 0.28.3 | PostgreSQL operator |
 
-Plex runs on the NAS, not in the cluster.
+Plex runs on the NAS, not in the cluster. Homebridge and UniFi used to run in
+LXC containers on hp-gpu; those are switched off and kept only as a
+rollback.
 
 ### Disabled addons
 
@@ -277,3 +296,9 @@ repo is public, so no server IPs go in Git.
 | [claude-agent.md](docs/claude-agent.md) | In-cluster Claude agent |
 | [network-addresses.md](docs/network-addresses.md) | Where IPs live (SOPS) |
 | [homebridge.md](docs/homebridge.md) | Homebridge, and moving it in from the LXC |
+| [unifi.md](docs/unifi.md) | UniFi controller, and moving it in from the LXC |
+| [ai-architecture.md](docs/ai-architecture.md) | How the homelab AI parts fit together, what reaches the internet |
+| [sandbox.md](docs/sandbox.md) | Code sandbox and web tools for the homelab chat |
+| [descheduler.md](docs/descheduler.md) | Keeping pods balanced across nodes |
+| [critical-apps.md](docs/critical-apps.md) | Which apps stay off talos-worker-00, and why |
+| [falco-wazuh.md](docs/falco-wazuh.md) | Falco events into Wazuh, and testing it |

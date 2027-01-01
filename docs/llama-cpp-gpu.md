@@ -13,7 +13,7 @@ on it that both **HolmesGPT** and **LibreChat** use. It replaced Ollama
   every `/dev/dri/renderD*` as `devic.es/gpu` (the plugin's default domain).
   Only a node with a real GPU driver has a render node, so only worker-02 has
   one.
-- The model is downloaded from Hugging Face on first start onto an
+- Models are downloaded from Hugging Face on first use onto an
   `openebs-hostpath` volume on worker-02's system disk (re-downloadable, so
   not on Mayastor).
 - API: `http://llama-cpp.llama-cpp.svc.cluster.local:8080/v1` (OpenAI-style),
@@ -22,19 +22,19 @@ on it that both **HolmesGPT** and **LibreChat** use. It replaced Ollama
 
 Already checked on the host (2026-12-30): kernel 6.17 (IOMMU on by default
 since 6.8), VT-d active with interrupt remapping, and IOMMU group 50 holds
-only the card (02:00.0) and its HDMI audio (02:00.1). Host's amdgpu driver
-currently owns the card.
+only the card (02:00.0) and its HDMI audio (02:00.1). The card is passed
+through to VM 302, so the host no longer uses it.
 
 ## What to expect
 
 llama.cpp runs in **router mode**: one server lists several models (the
 presets in `llamaCpp.models`, `addons/llama-cpp/values.yaml`) and loads the
 one a request names. `--models-max 1`: only one fits on the 8 GB card, so a
-request for the other model unloads the current one first, and requests wait
+request for another model unloads the current one first, and requests wait
 in line meanwhile. One request runs at a time (`--parallel 1`), so
 HolmesGPT and LibreChat queue behind each other.
 
-Both models are **Qwen3.5** (Apache-2.0, 2026), which reads photos as well
+The two Qwen models are **Qwen3.5** (Apache-2.0, 2026), which reads photos as well
 as text. With `hf-repo`, llama.cpp downloads each model's vision projector
 (`mmproj-F16.gguf`) with it. Qwen3.5 has full attention in only 8 of its 32
 layers; the others are linear-attention layers with a fixed-size state, so
@@ -302,8 +302,3 @@ serves Qwen3-4B-Instruct-2507 again (still in `/models` unless deleted,
 otherwise downloaded again), and HolmesGPT and LibreChat go back to
 `qwen3-4b`.
 
-### Going back to Ollama
-
-Revert the PR that added `addons/llama-cpp`. ArgoCD then removes llama.cpp,
-brings Ollama back (it pulls qwen3:8b again, ~5 GB) and HolmesGPT's CPU
-llama.cpp, and LibreChat points at Ollama again.

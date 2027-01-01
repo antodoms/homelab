@@ -13,7 +13,7 @@ Each fact is marked with where it comes from:
 - **[guess]**: inferred, needs a check.
 - **[unknown]**: not known yet. See [Refreshing this page](#refreshing-this-page).
 
-Last updated: 2026-12-30.
+Last updated: 2027-01-02 (RAM swap, hp-z-server-b disk and PSU).
 
 ## Summary
 
@@ -21,15 +21,15 @@ Last updated: 2026-12-30.
 |---|---|---|---|
 | Model | HPE ProLiant ML350 Gen9 [read] | HP Z440 [read] | HP Z440 [read] |
 | CPU | 2x Xeon E5-2682 v4, 64 threads [read] | 1x Xeon E5-2682 v4, 32 threads [read] | 1x Xeon E5-2682 v4, 32 threads [read] |
-| RAM installed | 192 GB = 12x 16 GB [read] | 96 GB = 6x 16 GB [read] | 64 GB = 4x 16 GB [read] |
-| DIMM slots free | **12 of 24** [read] | **2 of 8** [read] | **4 of 8** [read] |
+| RAM installed | 96 GB = 6x 16 GB DDR4-2133 [read] | 128 GB = 8x 16 GB, rated 2666, runs at 2400 [read] | 128 GB = 8x 16 GB, rated 2666, runs at 2400 [read] |
+| DIMM slots free | **18 of 24** [read] | none [read] | none [read] |
 | RAM max (model) | 768 GB RDIMM / 3 TB LRDIMM [spec] | 256 GB [spec] | 256 GB [spec] |
 | Boot (`rpool`) | 2x Samsung PM981 256 GB NVMe, mirror, on PCIe cards [read] | same [read] | same [read] |
-| Data (`storage`) | 2x 900 GB SAS 10k 2.5" (Toshiba AL14SEB090N), mirror [read] | 2x 1 TB SATA 3.5" (Seagate ST1000NM0011), mirror [read] | 1x 1 TB SATA 3.5" (Seagate ST1000DM003), mirror **DEGRADED** [read] |
+| Data (`storage`) | 2x 900 GB SAS 10k 2.5" (Toshiba AL14SEB090N), mirror [read] | 2x 1 TB SATA 3.5" (Seagate ST1000NM0011), mirror [read] | 2x 1 TB SATA 3.5" (Seagate ST1000DM003 + WD Blue WD10EZEX), mirror [read] |
 | GPU | none (iLO's Matrox G200 only) [read] | AMD RX 470 8 GB, passed to talos-worker-02 [read] | NVIDIA Quadro 400 (display only, too old for compute) [read] |
 | PCIe slots free | **7 of 9** (1-7) [read] | **3 of 6** (1, 3, 6) [read] | **3 of 6** (1, 3, 6) [read] |
 | Free x16 slot | 1 (x8 lanes), 3, 6 [read+spec] | none [read] | none [read] |
-| Power | 2x 1400 W, both OK [read] | [unknown] 525 W or 700 W, read the PSU label | [unknown] 525 W or 700 W |
+| Power | 2x 1400 W, both OK [read] | [unknown] 525 W or 700 W, read the PSU label | 700 W [read, PSU label] |
 | Onboard network | 4x 1GbE Broadcom BCM5719 (HPE 331i) + iLO port [read] | 1x 1GbE Intel I218-LM [read] | 1x 1GbE Intel I218-LM [read] |
 | Proxmox VMs on it | 300 talos-worker-00 + others | 302 talos-worker-02 + others | 303 talos-worker-06 |
 
@@ -40,15 +40,17 @@ All three servers share one unmanaged 1 Gbit switch, linked to the NAS through a
 ### CPU and memory
 
 - 2x Intel Xeon E5-2682 v4 (16 cores / 32 threads each), 64 threads total [read].
-- 12x 16 GB DDR4 registered, dual rank, rated 2600 MT/s, 6 per CPU [read].
-  They run at 2400 MT/s at most on this CPU [spec].
-- Filled: PROC 1 and PROC 2 DIMM 1, 2, 4, 9, 11, 12 [read].
-  **Free: PROC 1 and PROC 2 DIMM 3, 5, 6, 7, 8, 10** (12 slots) [read].
+- 6x 16 GB SK hynix DDR4-2133 registered, dual rank, 3 per CPU [read],
+  so RAM runs at 2133 MT/s. These came from hp-z-server-a in the RAM swap
+  of 2027-01-02; hp-gpu's own twelve 2666 sticks went to the two Z440s.
+- Filled: PROC 1 and PROC 2 DIMM 1, 9, 12 [read].
+  **Free: the other 9 slots on each CPU** (18 slots) [read].
+- VM 300 (talos-worker-00) was cut from 144 GB to 80 GB to fit.
 - 24 slots, 4 channels per CPU, 3 DIMMs per channel [spec]. Use RDIMMs (not
   LRDIMMs) to match what is in. Add sticks in pairs per CPU, the same on
   both CPUs, following HPE's population order (the label inside the side
   panel). Speed may drop to 2133 MT/s with 3 DIMMs on a channel [spec].
-- Cheapest jump: 12 more 16 GB 2Rx4 DDR4 RDIMMs gives 384 GB.
+- Cheapest jump: more 16 GB 2Rx4 DDR4 RDIMMs, in sets of 2 (one per CPU).
 
 ### PCIe slots
 
@@ -78,9 +80,9 @@ PM981) frees a third x16 slot. That is a power-off job; check
   cable), except low-power cards with no power plug [spec].
 - More than two double-width GPUs needs the X4 RPS enablement kit
   802988-B21 for extra power connectors [spec].
-- Planned card: RTX 3060 12 GB (170 W, one 8-pin, dual slot). Put it in
-  slot 3 or 6. Check that the support kit's cable ends in an 8-pin before
-  buying [guess]. 2x 1400 W PSUs are plenty.
+- An RTX 3060 12 GB (170 W, one 8-pin, dual slot) would go in slot 3 or 6,
+  but the current candidate is hp-z-server-b (see below), because hp-gpu is
+  loud and may be replaced. Nothing is bought yet.
 
 ### Storage
 
@@ -119,6 +121,8 @@ Both are the same model, so the specs are shared. What differs is below.
 - Power supply is either 525 W (no 6-pin graphics cable) or 700 W (two
   graphics cables, 225 W of graphics max). The OS can't tell which: read the
   label on the PSU.
+- With more than 4 DIMMs the BIOS wants HP's memory cooling fan; without it,
+  POST stops on errors 517/520 until someone presses Enter.
 - Drives: 2 internal 3.5" bays, 2 external 5.25" bays (each can take one
   3.5" drive, or two 2.5" in a carrier), 1 slim optical bay.
 - 6 SATA 6 Gb/s ports (2 SATA + 4 sSATA), in RAID mode on both boxes [read].
@@ -143,10 +147,9 @@ That leaves slot 1 (x1) as the only free PCIe slot for anything else.
 ### hp-z-server-a
 
 - CPU: 1x Xeon E5-2682 v4, 32 threads [read].
-- RAM: 6x 16 GB SK hynix DDR4-2133 registered, dual rank [read].
-  Filled: DIMM 1, 2, 3, 4, 6, 8. **Free: DIMM 5 and 7** [read].
-  Two more 16 GB 2133+ RDIMMs gives 128 GB. RAM runs at 2133 MT/s while
-  these sticks are in.
+- RAM: 8x 16 GB DDR4 registered, dual rank, rated 2666, from hp-gpu (RAM
+  swap 2027-01-02) [read]. Runs at 2400 MT/s. All 8 slots full. It boots
+  without a memory fan message [read].
 - GPU: Sapphire RX 470 8 GB in slot 2, passed through to VM 302
   (talos-worker-02) for llama.cpp [read]. It has a 6-pin plug, so this box most
   likely has the 700 W PSU [guess].
@@ -158,18 +161,23 @@ That leaves slot 1 (x1) as the only free PCIe slot for anything else.
 ### hp-z-server-b
 
 - CPU: 1x Xeon E5-2682 v4, 32 threads [read].
-- RAM: 4x 16 GB Micron DDR4-2666 registered, dual rank (runs at 2400) [read].
-  Filled: DIMM 1, 3, 6, 8. **Free: DIMM 2, 4, 5, 7** [read].
-  Four more 16 GB RDIMMs gives 128 GB.
-- GPU: Quadro 400 in slot 2, used as the display card [read].
+- RAM: 8x 16 GB DDR4-2666 registered, dual rank: its own 4 Micron sticks
+  plus 4 from hp-gpu (RAM swap 2027-01-02) [read]. Runs at 2400 MT/s. All 8
+  slots full.
+- **Memory fan missing**: POST stops on 517/520 at every boot until Enter is
+  pressed, so this box can't restart unattended. Fix: HP memory cooling fan
+  748799-001 (J2R52AA), not bought yet.
+- GPU: Quadro 400 in slot 2, used as the display card [read]. Candidate
+  upgrade: RTX 3060 12 GB in slot 2 (needs the 700 W PSU's graphics cable,
+  likely a dual 6-pin to 8-pin adapter). Not bought.
 - Boot: 2x PM981 256 GB NVMe in slots 4 and 5; 4 GB of 236 GB used [read].
   Keep those cards in those slots.
-- Data: `storage` mirror is **DEGRADED**: the Toshiba DT01ABA100 is dead,
-  the Seagate ST1000DM003 runs alone; 24 GB of 928 GB used [read]. A used
-  1 TB 3.5" CMR replacement is planned. Steps:
+- Data: `storage` mirror of Seagate ST1000DM003 + WD Blue WD10EZEX (1 TB
+  CMR), ONLINE [read]. The WD Blue replaced a dead Toshiba DT01ABA100 on
+  2026-12-31 and resilvered with 0 errors. Steps used:
   [storage-local-disks.md](storage-local-disks.md).
-- CMOS battery (CR2032) is flat: replace it when the case is open.
-- PSU [unknown].
+- CMOS battery (CR2032) replaced 2027-01-02.
+- PSU: 700 W [read, PSU label].
 
 ## Network and NAS
 
@@ -263,10 +271,12 @@ NVMe card). The NAS tops out at 2.5 Gbit.
 ## Upgrade notes
 
 - **GPU**: hp-gpu is the best home for a bigger card: free x16 slots on both
-  CPUs, 2x 1400 W, and 12 free DIMM slots. The Z440s have no free x16 slot
-  without moving an NVMe card, and a 170 W card needs the 700 W PSU.
+  CPUs, 2x 1400 W, and 18 free DIMM slots, but it is loud. The Z440s have
+  no free x16 slot without moving an NVMe card; hp-z-server-b's slot 2
+  (Quadro 400) is the quiet option, and it has the 700 W PSU.
 - **RAM**: All three take DDR4 ECC registered DIMMs, so 16 GB 2Rx4 RDIMMs fit
-  any box. Free slots: hp-gpu 12, z-b 4, z-a 2. The E5-2682 v4 runs RAM at
+  any box. Free slots: hp-gpu 18, the Z440s none (their next step is 32 GB
+  sticks, up to 256 GB, which also needs the memory fan). The E5-2682 v4 runs RAM at
   2400 MT/s at most, so faster sticks don't help. Mixed speeds run at the
   slowest stick's speed.
 - **Network**: All three boxes and the NAS share one 1 Gbit link (see [Network and NAS](#network-and-nas)). A 10 GbE
