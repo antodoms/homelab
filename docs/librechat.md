@@ -3,7 +3,8 @@
 `addons/librechat` runs [LibreChat](https://github.com/danny-avila/LibreChat)
 (MIT licence) at **https://ai.homelab.home**, talking to the shared in-cluster
 llama.cpp server on the GPU (`addons/llama-cpp`, see `docs/llama-cpp-gpu.md`),
-the same one HolmesGPT uses. Sign-in is Zoho only, and only
+the same one HolmesGPT uses. Diagrams of how it all connects:
+[ai-architecture.md](ai-architecture.md). Sign-in is Zoho only, and only
 one Zoho email is let in.
 
 Why LibreChat and not Open WebUI: Open WebUI's own licence is not OSI-approved
