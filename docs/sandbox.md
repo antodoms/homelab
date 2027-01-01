@@ -106,10 +106,9 @@ sqlite3, zip/7z; DejaVu, Liberation, Noto and Noto Color Emoji fonts.
 
 ## Setup
 
-1. After the first image build, make the package public once (the repo is
-   public, the package starts private): GitHub > your profile > Packages >
-   `homelab-sandbox` > Package settings > Change visibility > Public.
-   Until then the LibreChat pod can't pull it and won't start.
+1. The image is public on GHCR (it inherits the repo's visibility); if a
+   pull ever fails with 401/403, set the `homelab-sandbox` package to
+   public under its Package settings. Without it LibreChat can't start.
 2. Sync `librechat` and `sandbox` in ArgoCD.
 3. Check:
 
