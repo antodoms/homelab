@@ -105,16 +105,60 @@ kubectl -n librechat logs deploy/librechat | tail -20
 ```
 
 Open https://ai.homelab.home, sign in with Zoho, pick **llama.cpp** and
-`qwen3-4b`.
+`qwen3.5-4b` (or `qwen3.5-9b`).
+
+## Models and photos
+
+Both models read photos as well as text (attach them with **+**); they
+answer in text only, so they can describe, compare or pick photos but can't
+make a new image such as a collage.
+
+| Model | Use it for | Context | Notes |
+|---|---|---|---|
+| `qwen3.5-4b` | Everyday chat, quick photo questions | 32k tokens | Always loaded, shared with HolmesGPT, answers without thinking first |
+| `qwen3.5-9b` | Photos and harder questions | 16k tokens | Thinks before it answers (up to 2048 tokens), so replies take longer |
+
+Only one model fits on the GPU at a time. Picking the other one unloads the
+current one first: expect a wait of several seconds to a minute, and on its
+first use the 9B downloads (~6.6 GB) before it answers. HolmesGPT switches
+the GPU back to the 4B the next time it runs.
+
+Each photo is cut to at most 1024 tokens, so about 10 photos fit in one 4B
+or 9B chat. LibreChat stops at 10 files per message.
+
+## What stays at home
+
+Nothing typed, uploaded or said in the chat is sent outside the home
+network; checked against LibreChat v0.9.0's config (2027-01-01):
+
+- **Models**: `ENDPOINTS=custom` and one custom endpoint, the in-cluster
+  llama.cpp. No cloud providers or API keys are configured.
+- **Files and photos**: stored on the local `librechat-uploads` volume
+  (the default `local` file strategy), sent only to llama.cpp as part of a
+  message. No S3/Firebase/Azure storage, no RAG API, no OCR service.
+- **Turned off in `librechat.yaml`**: web search (it works without a key
+  through a public search API, so it would send search terms out), the code
+  interpreter (LibreChat's hosted service), file search, adding MCP servers
+  from the page, and the browser's speech-to-text and read-aloud (Safari and
+  Chrome send that audio/text to Apple or Google). These are defaults for
+  the user's settings; leave them off in Settings > Speech.
+- **Telemetry**: LibreChat's OpenTelemetry, RUM and product tracking are off
+  unless configured, and none is. Google Tag Manager (`ANALYTICS_GTM_ID`) is
+  not set. HolmesGPT has `enableTelemetry: false`.
+- **What does go out**: the Zoho sign-in (login only, no chat content) and
+  llama.cpp's model downloads from Hugging Face (files in, nothing sent).
+
+A network policy that blocks LibreChat's outgoing traffic apart from Zoho
+would enforce this, but policies only take effect once Cilium is on.
 
 ## Notes
 
 - One GPU, one request at a time (`--parallel 1`), shared with HolmesGPT, so
   conversation titles are off: a title request would queue behind the answer.
   A chat can also wait while HolmesGPT is mid-investigation.
-- llama.cpp keeps the model loaded all the time, so there is no load wait.
-- Chats from before the switch (2026-12-31) name `qwen3:8b` on the Ollama
-  endpoint; pick `qwen3-4b` on llama.cpp to continue them.
+- The 4B stays loaded; only switching to the 9B (or back) has a load wait.
+- Older chats name `qwen3:8b` (Ollama) or `qwen3-4b` (text-only, replaced
+  2027-01-01); pick `qwen3.5-4b` on llama.cpp to continue them.
 - Chat history is in MongoDB on Mayastor (`mayastor-sc`, 3 copies); uploads
   on a small Mayastor volume too.
 - Mongo 5+ needs AVX. The Talos VMs use `cpu_type = "host"`. If the Mongo pod

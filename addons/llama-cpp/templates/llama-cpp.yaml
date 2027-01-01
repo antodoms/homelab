@@ -26,6 +26,8 @@ spec:
     metadata:
       labels:
         app.kubernetes.io/name: llama-cpp
+      annotations:
+        checksum/models: {{ include (print $.Template.BasePath "/models-configmap.yaml") . | sha256sum }}
     spec:
       nodeSelector:
         {{- toYaml .Values.llamaCpp.nodeSelector | nindent 8 }}
@@ -42,38 +44,42 @@ spec:
             - 0.0.0.0
             - --port
             - "8080"
-            - -hf
-            - {{ .Values.llamaCpp.hfRepo }}
-            - --alias
-            - {{ .Values.llamaCpp.alias }}
-            - --ctx-size
-            - {{ .Values.llamaCpp.ctxSize | quote }}
+            # Router mode: no model on the command line; the models and
+            # their own settings are in the preset file. Everything below is
+            # passed on to each model's process.
+            - --models-preset
+            - /etc/llama-cpp/models.ini
+            - --models-max
+            - {{ .Values.llamaCpp.modelsMax | quote }}
             - --parallel
             - {{ .Values.llamaCpp.parallel | quote }}
             - --threads
             - {{ .Values.llamaCpp.threads | quote }}
-            # Every layer on the GPU.
-            - --n-gpu-layers
-            - "999"
             - --flash-attn
             - "on"
             - --cache-type-k
             - {{ .Values.llamaCpp.cacheType }}
             - --cache-type-v
             - {{ .Values.llamaCpp.cacheType }}
+            - --image-max-tokens
+            - {{ .Values.llamaCpp.imageMaxTokens | quote }}
             # OpenAI-style tool calling via the model's chat template.
             - --jinja
-            # Prometheus metrics at /metrics (tokens/s, queue).
+            # Prometheus metrics at /metrics?model=<name>.
             - --metrics
           env:
+            # A fresh folder for router mode: the router lists every model
+            # it finds in its cache, and /models still holds the old
+            # text-only Qwen3-4B (see docs/llama-cpp-gpu.md to delete it).
             - name: LLAMA_CACHE
-              value: /models
+              value: /models/hf
             - name: HOME
               value: /models
           ports:
             - name: http
               containerPort: 8080
-          # /health is 503 until the model is downloaded and loaded.
+          # The router's /health answers as soon as it runs; the default
+          # model downloads and loads in the background after that.
           startupProbe:
             httpGet:
               path: /health
@@ -104,7 +110,13 @@ spec:
           volumeMounts:
             - name: models
               mountPath: /models
+            - name: presets
+              mountPath: /etc/llama-cpp
+              readOnly: true
       volumes:
+        - name: presets
+          configMap:
+            name: llama-cpp-models
         - name: models
           persistentVolumeClaim:
             claimName: llama-cpp-models
