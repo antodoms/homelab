@@ -5,7 +5,7 @@
 
 fetcher:
   # Built by .github/workflows/sandbox-image.yaml from images/homelab-sandbox.
-  image: ghcr.io/antodoms/homelab-sandbox:0.1.0
+  image: ghcr.io/antodoms/homelab-sandbox:0.1.1
   resources:
     requests:
       cpu: 20m

@@ -60,7 +60,7 @@ TOKEN = re.compile(r"^[0-9a-f]{32}$")
 PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
 
 INSTRUCTIONS = """You can run code. Don't tell the user to use another app or website: do the task yourself with run_code, read the output, fix errors and run again until it works.
-- run_code has no internet. Files stay between calls in the same chat. The user's attached files are in uploads/latest/ (just attached) and uploads/all/ (recent). They are read-only.
+- run_code has no internet. Files stay between calls in the same chat. The user's attached files are in uploads/latest/ (just attached) and uploads/all/ (all of this chat); each run_code result lists them. They are read-only.
 - Save results for the user in output/: pictures show in the chat, every file gets a download link. Put the links in your answer.
 - Python 3 has numpy, pandas, scipy, matplotlib, pillow (with HEIC), opencv, scikit-image, openpyxl, xlsxwriter, python-docx, python-pptx, reportlab, pypdf, pdfplumber, qrcode, bs4, lxml. Shell has magick, ffmpeg, pdftotext, qpdf, exiftool, tesseract, pandoc, jq, sqlite3, zip. Fonts: DejaVu, Liberation, Noto, Noto Color Emoji.
 - Only if the task needs the internet: web_search, fetch_urls (saves pages/files into web/) and pip_install. The user must approve each call, so ask for everything you need in one call, and never include personal details. They are not available in chats with the user's files.
@@ -141,88 +141,175 @@ class ToolError(Exception):
 # --- which chats are private ------------------------------------------------
 
 
-def mongo_files():
+def mongo_db():
     global _mongo
     if _mongo is None:
         from pymongo import MongoClient
 
         _mongo = MongoClient(MONGO_URI, serverSelectionTimeoutMS=3000, appname="sandbox")
-    return _mongo.get_default_database()["files"]
+    return _mongo.get_default_database()
 
 
-def recent_upload(user_id):
-    newest = 0
-    for sub in ("images", "uploads"):
+def scan_dir(folder, stats):
+    """[(path, mtime, name)] of LibreChat uploads (<file_id>__<name>) in folder."""
+    found = []
+    try:
+        entries = list(os.scandir(folder))
+    except FileNotFoundError:
+        return found
+    except OSError as e:
+        stats["unreadable"] = stats.get("unreadable", 0) + 1
+        W.log("can't read an uploads folder: %s" % type(e).__name__)
+        return found
+    for e in entries:
         try:
-            for e in os.scandir(os.path.join(FILES_DIR, sub, user_id)):
-                if "__" in e.name:
-                    newest = max(newest, e.stat(follow_symlinks=False).st_mtime)
+            if "__" not in e.name or not e.is_file(follow_symlinks=False):
+                continue
+            found.append((e.path, e.stat(follow_symlinks=False).st_mtime, e.name.split("__", 1)[1]))
+        except OSError:
+            stats["unreadable"] = stats.get("unreadable", 0) + 1
+    return found
+
+
+def user_dirs(user_id):
+    # images/<user>/ and uploads/<user>/ as LibreChat mounts them (subPath),
+    # and <user>/ in case the volume is mounted without one.
+    return [os.path.join(FILES_DIR, sub, user_id) for sub in ("images", "uploads")] + [
+        os.path.join(FILES_DIR, user_id)
+    ]
+
+
+def recent_uploads(user_id, stats):
+    """The user's files uploaded in the last RECENT_UPLOAD_SECONDS, newest first."""
+    now, found = time.time(), []
+    for folder in user_dirs(user_id):
+        found += [f for f in scan_dir(folder, stats) if now - f[1] < RECENT_UPLOAD_SECONDS]
+    found.sort(key=lambda f: f[1], reverse=True)
+    return found[:MAX_UPLOAD_LINKS]
+
+
+def local_path(user_id, filepath, stats):
+    """The file on the volume for a LibreChat filepath like /images/<user>/<name>."""
+    parts = str(filepath or "").split("?", 1)[0].strip("/").split("/")
+    if len(parts) != 3 or parts[0] not in ("images", "uploads") or parts[1] != user_id:
+        stats["skipped"] = stats.get("skipped", 0) + 1
+        return None
+    name = parts[2]
+    if name in ("", ".", "..") or "\x00" in name:
+        stats["skipped"] = stats.get("skipped", 0) + 1
+        return None
+    for path in (os.path.join(FILES_DIR, parts[0], user_id, name), os.path.join(FILES_DIR, user_id, name)):
+        try:
+            st = os.stat(path, follow_symlinks=False)
         except FileNotFoundError:
-            pass
-    return time.time() - newest < RECENT_UPLOAD_SECONDS
+            continue
+        except OSError:
+            stats["unreadable"] = stats.get("unreadable", 0) + 1
+            return None
+        if not os.path.isfile(path) or os.path.islink(path):
+            continue
+        return path, st.st_mtime
+    stats["missing"] = stats.get("missing", 0) + 1
+    return None
 
 
-def is_private(user_id, conv_id, key):
-    """True when the chat holds (or may hold) the user's files. Fails closed."""
-    if key in PRIVATE_KEYS:
-        return True
-    private = False
-    if recent_upload(user_id):
-        private = True
-    elif conv_id:
+def chat_files(user_id, conv_id, stats):
+    """The files this chat carries, from LibreChat's database, newest first.
+
+    Uploads are tied to a chat through its messages (and the conversation's
+    file list), not through the file record itself.
+    """
+    from bson import ObjectId
+
+    db = mongo_db()
+    ids = []
+    chat = {"conversationId": conv_id, "user": user_id}
+    for m in db["messages"].find(chat, {"files.file_id": 1}).limit(2000):
+        for f in m.get("files") or []:
+            if isinstance(f, dict) and isinstance(f.get("file_id"), str):
+                ids.append(f["file_id"])
+    conv = db["conversations"].find_one(chat, {"files": 1}) or {}
+    ids += [f for f in conv.get("files") or [] if isinstance(f, str)]
+    ids = list(dict.fromkeys(ids))
+    stats["ids"] = len(ids)
+    if not ids:
+        return []
+    owner = ObjectId(user_id) if ObjectId.is_valid(user_id) else user_id
+    found = []
+    for rec in db["files"].find({"file_id": {"$in": ids[:1000]}, "user": owner},
+                                {"filepath": 1, "filename": 1, "source": 1}):
+        stats["records"] = stats.get("records", 0) + 1
+        if rec.get("source", "local") != "local":
+            stats["skipped"] = stats.get("skipped", 0) + 1
+            continue
+        hit = local_path(user_id, rec.get("filepath"), stats)
+        if not hit:
+            continue
+        path, mtime = hit
+        # The original name, with the stored extension (images become PNG).
+        base = os.path.splitext(os.path.basename(str(rec.get("filename") or "")))[0] or "file"
+        found.append((path, mtime, base + os.path.splitext(path)[1]))
+    found.sort(key=lambda f: f[1], reverse=True)
+    return found[:MAX_UPLOAD_LINKS]
+
+
+def find_uploads(ctx):
+    """(files, private, why): the chat's files and whether it counts as private.
+
+    Fails closed: if the database can't be asked, the chat is private.
+    Logs counts only, never names or ids.
+    """
+    user, conv, key = ctx["user"], ctx["conv"], ctx["key"]
+    stats = {}
+    files, why, private = [], "", key in PRIVATE_KEYS
+    if conv:
         try:
-            from bson import ObjectId
-
-            query = {"conversationId": conv_id}
-            if ObjectId.is_valid(user_id):
-                query["user"] = ObjectId(user_id)
-            private = mongo_files().find_one(query, {"_id": 1}) is not None
+            files = chat_files(user, conv, stats)
+            why = "chat has files" if files or stats.get("ids") else ""
         except Exception as e:  # noqa: BLE001 - can't tell, so private
-            W.log("privacy check failed, treating the chat as private: %r" % e)
-            return True
+            stats["db_error"] = type(e).__name__
+            why = "database check failed"
+            private = True
+    if not files:
+        # A brand-new chat may not be saved yet: use what was just uploaded.
+        files = recent_uploads(user, stats)
+        if files:
+            why = why or "recent upload"
+    if files or why:
+        private = True
     if private:
         PRIVATE_KEYS.add(key)
-    return private
+    W.log("uploads: chat_id=%s private=%s (%s) found=%d %s" % (
+        "yes" if conv else "no", private, why or ("earlier" if private else "no files"), len(files),
+        " ".join("%s=%s" % kv for kv in sorted(stats.items()))))
+    return files, private
+
+
+def is_private(ctx):
+    return find_uploads(ctx)[1]
 
 
 # --- uploads ------------------------------------------------------------------
 
 
-def user_uploads(user_id):
-    """The user's uploaded files, newest first: [(path, mtime, original name)]."""
-    found = []
-    for sub in ("images", "uploads"):
-        folder = os.path.join(FILES_DIR, sub, user_id)
-        try:
-            entries = list(os.scandir(folder))
-        except FileNotFoundError:
-            continue
-        for e in entries:
-            # LibreChat saves them as <file_id>__<original name>; the rest
-            # (avatars) is skipped.
-            if "__" not in e.name or not e.is_file(follow_symlinks=False):
-                continue
-            found.append((e.path, e.stat(follow_symlinks=False).st_mtime, e.name.split("__", 1)[1]))
-    found.sort(key=lambda f: f[1], reverse=True)
-    return found[:MAX_UPLOAD_LINKS]
-
-
-def link_uploads(ws, user_id):
+def link_uploads(ws, files):
     """uploads/latest (the newest batch) and uploads/all, as read-only links."""
     top = os.path.join(ws, "uploads")
     shutil.rmtree(top, ignore_errors=True)
-    files = user_uploads(user_id)
+    if not files:
+        return []
     batch = files[:1]
     for f in files[1:]:
         if batch[-1][1] - f[1] > BATCH_GAP:
             break
         batch.append(f)
+    names = {}
     for sub, items in (("latest", list(reversed(batch))), ("all", files)):
         d = os.path.join(top, sub)
         os.makedirs(d)
         used = set()
         for path, _, name in items:
-            name = re.sub(r"[/\x00]", "_", name) or "file"
+            name = re.sub(r"[/\x00]", "_", name).lstrip(".") or "file"
             base, ext = os.path.splitext(name)
             n, final = 2, name
             while final in used:
@@ -230,7 +317,8 @@ def link_uploads(ws, user_id):
                 n += 1
             used.add(final)
             os.symlink(path, os.path.join(d, final))
-    return [n for _, _, n in reversed(batch)]
+            names.setdefault(sub, []).append(final)
+    return names.get("latest", [])
 
 
 # --- downloads ----------------------------------------------------------------
@@ -296,7 +384,7 @@ def fetcher(path, body, timeout=330):
 
 
 def refuse_if_private(ctx):
-    if is_private(ctx["user"], ctx["conv"], ctx["key"]):
+    if is_private(ctx):
         raise ToolError(
             "No internet in this chat: it has the user's files, and they stay at home. "
             "Do it offline with run_code, or the user can start a new chat without files for the web part."
@@ -314,14 +402,24 @@ def tool_run_code(ctx, args):
         raise ToolError("language must be python or bash.")
     ws, _ = WS.open(ctx["key"])
     head = []
-    if is_private(ctx["user"], ctx["conv"], ctx["key"]):
-        latest = link_uploads(ws, ctx["user"])
-        if latest:
-            head.append("uploads/latest/: " + ", ".join(latest))
+    files, private = find_uploads(ctx)
+    # Chats without the user's files don't get them: those chats may use
+    # the (approved) web tools.
+    latest = link_uploads(ws, files if private else [])
+    if latest:
+        head.append("uploads/latest/ (%d): %s" % (len(latest), ", ".join(latest)))
+        if len(files) > len(latest):
+            head.append("uploads/all/ has all %d files of this chat." % len(files))
+    elif re.search(r"uploads", code):
+        # Fail fast: a small model otherwise keeps searching other folders.
+        there = W.files_listing(ws)
+        raise ToolError(
+            "Not run: no files from the user are attached to this chat, so uploads/ is empty. "
+            "Don't look for them elsewhere. Tell the user you can't see the files and ask them to "
+            "attach them again in this message box." + ("\nFolder: " + "; ".join(there) if there else "\nFolder is empty.")
+        )
     else:
-        # Chats without the user's files don't get them: those chats may
-        # use the (approved) web tools.
-        shutil.rmtree(os.path.join(ws, "uploads"), ignore_errors=True)
+        head.append("uploads/: none (no files attached in this chat).")
     rc, timed_out, output, changed = W.run(ws, language, code, "offline")
     items = []
     for rel in changed:
