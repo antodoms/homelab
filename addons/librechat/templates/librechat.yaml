@@ -197,7 +197,10 @@ spec:
   ports:
     - name: http
       port: 8001
-      targetPort: sandbox-files
+      # A number, not the port's name: this cluster's EndpointSlices don't
+      # resolve names declared on native sidecars (initContainers), which
+      # left the Service with no port and Envoy answering 503.
+      targetPort: 8001
 {{- end }}
 ---
 apiVersion: gateway.networking.k8s.io/v1
