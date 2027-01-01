@@ -23,7 +23,7 @@ flowchart TB
   end
 
   subgraph gpu["GPU: RX 470"]
-    llm["llama.cpp<br/>qwen3.5-4b / 9b"]
+    llm["llama.cpp<br/>qwen3.5-4b / 9b, gpt-oss-20b"]
   end
 
   subgraph data["Home volumes"]

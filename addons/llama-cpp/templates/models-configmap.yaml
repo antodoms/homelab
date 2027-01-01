@@ -14,6 +14,10 @@ data:
     [*]
     ; Hide the plain cache entry of a model a preset already lists.
     dedup-cache-models = true
+    ; Defaults a model's own section may override.
+    threads = {{ .Values.llamaCpp.threads }}
+    cache-type-k = {{ .Values.llamaCpp.cacheType }}
+    cache-type-v = {{ .Values.llamaCpp.cacheType }}
     {{- range .Values.llamaCpp.models }}
 
     [{{ .name }}]

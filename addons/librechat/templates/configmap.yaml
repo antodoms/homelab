@@ -107,6 +107,21 @@ data:
             maxContextTokens: 28000
             resendFiles: false
             promptPrefix: "You are the homelab assistant. Do tasks yourself with the sandbox tools: write code, run it, read the result, fix errors, and give the user the finished files with their links."
+        - name: homelab-assistant-gpt-oss
+          label: "Homelab assistant (gpt-oss 20B, text only)"
+          description: "Same tools, likely better at code; can't see photos, slower to start."
+          group: "llama.cpp"
+          mcpServers: ["sandbox"]
+          memory: true
+          preset:
+            endpoint: "llama.cpp"
+            model: "gpt-oss-20b"
+            # 32k in llama.cpp (ctxSize in addons/llama-cpp/values.yaml);
+            # LibreChat's table would assume 131k. 26k in leaves ~6.7k for
+            # its (low effort) thinking and the reply.
+            maxContextTokens: 26000
+            resendFiles: false
+            promptPrefix: "You are the homelab assistant. Do tasks yourself with the sandbox tools: write code, run it, read the result, fix errors, and give the user the finished files with their links. You cannot see images: to work with the user's photos, use code on the files in uploads/."
     {{- end }}
     endpoints:
       {{- if .Values.sandbox.enable }}

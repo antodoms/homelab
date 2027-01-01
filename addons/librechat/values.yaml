@@ -39,10 +39,12 @@ librechat:
     # Cluster-internal only; it has no login of its own.
     baseURL: http://llama-cpp.llama-cpp.svc.cluster.local:8080/v1
     # llamaCpp.models in addons/llama-cpp/values.yaml; also listed from
-    # its /v1/models. Both read photos; the 4B is first, as it stays loaded.
+    # its /v1/models. The Qwen models read photos, gpt-oss is text only;
+    # the 4B is first, as it stays loaded.
     defaultModels:
       - qwen3.5-4b
       - qwen3.5-9b
+      - gpt-oss-20b
 
   # Cross-chat memory (Homelab assistant only): total size of all saved
   # notes, in tokens. Sent with every request.
