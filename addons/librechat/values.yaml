@@ -155,7 +155,7 @@ documents:
 sandbox:
   enable: true
   # Built by .github/workflows/sandbox-image.yaml; same tag as addons/sandbox.
-  image: ghcr.io/antodoms/homelab-sandbox:0.1.0
+  image: ghcr.io/antodoms/homelab-sandbox:0.1.1
   fetcherURL: http://sandbox-fetcher.sandbox.svc.cluster.local:8080
   searxngURL: http://searxng.sandbox.svc.cluster.local:8080
   limits:

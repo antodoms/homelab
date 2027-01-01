@@ -33,7 +33,7 @@ Examples: "make a collage of these 10 photos for my WhatsApp status",
 
 The chat's folder keeps its files between steps for a day (and until the
 pod restarts): `uploads/latest/` (files just attached), `uploads/all/`
-(recent uploads), `output/` (results), `web/` (downloads).
+(every file of this chat), `output/` (results), `web/` (downloads).
 
 Results: pictures in `output/` show in the chat; every file in `output/`
 also gets a download link, `https://ai.homelab.home/sandbox-files/<random>/<name>`
@@ -68,10 +68,11 @@ sqlite3, zip/7z; DejaVu, Liberation, Noto and Noto Color Emoji fonts.
    package names to PyPI.
 3. **Chats with your files get no internet tools at all**, even with
    approval: it's hard to show on a card what a script did with a photo.
-   A chat counts as having your files when LibreChat's database lists a
-   file for it, or when you uploaded anything in the last 15 minutes (so a
-   first message with photos is covered before LibreChat records the
-   chat). Once a chat counts, it stays that way. Other chats don't get
+   A chat counts as having your files when one of its messages (or the
+   conversation's file list) in LibreChat's database carries a file, or
+   when you uploaded anything in the last 15 minutes (so a first message
+   with photos is covered before LibreChat records the chat). If the
+   database can't be asked, the chat counts as having files. Once a chat counts, it stays that way. Other chats don't get
    `uploads/`.
 4. **The internet side can't reach home.** The fetcher runs no model
    code. Its init container blocks, with iptables in the pod's own
@@ -120,6 +121,23 @@ sqlite3, zip/7z; DejaVu, Liberation, Noto and Noto Color Emoji fonts.
 
    The first shows `sandbox MCP on 127.0.0.1:8000 ... fetcher=True
    search=True`; the second lists the REJECT rules.
+
+### When the photos don't show up
+
+Every `run_code` call logs one line in the sidecar, with counts only (no
+names or ids):
+
+```
+kubectl -n librechat logs deploy/librechat -c sandbox | grep uploads:
+```
+
+`uploads: chat_id=yes private=True (chat has files) found=10 ids=10 records=10`
+is the good case. `ids=0` means the chat's messages list no files (or the
+chat id didn't arrive); `missing=` counts files the database lists but the
+volume doesn't have; `unreadable=` counts permission errors; `db_error=`
+names a database failure. When a script reads `uploads/` and nothing is
+there, `run_code` stops at once and tells the model to ask for the files
+again, instead of letting it search other folders.
 
 ## Changing it
 
