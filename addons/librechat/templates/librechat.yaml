@@ -38,6 +38,75 @@ spec:
         runAsNonRoot: true
         seccompProfile:
           type: RuntimeDefault
+      # Nothing in this pod needs the Kubernetes API.
+      automountServiceAccountToken: false
+      {{- if .Values.sandbox.enable }}
+      initContainers:
+        # Sidecar (restartPolicy Always): starts, and is ready, before
+        # LibreChat, so LibreChat finds its MCP server at startup. MCP is on
+        # 127.0.0.1 only; port 8001 serves the download links and nothing else.
+        - name: sandbox
+          image: {{ .Values.sandbox.image }}
+          restartPolicy: Always
+          command: ["python3", "/app/mcp_server.py"]
+          env:
+            - name: SANDBOX_FILES_DIR
+              value: /librechat-files
+            - name: SANDBOX_WORK_DIR
+              value: /work
+            - name: SANDBOX_FETCHER_URL
+              value: {{ .Values.sandbox.fetcherURL | quote }}
+            - name: SANDBOX_SEARXNG_URL
+              value: {{ .Values.sandbox.searxngURL | quote }}
+            - name: SANDBOX_PUBLIC_URL
+              value: "https://{{ .Values.librechat.hostname }}/sandbox-files"
+            - name: SANDBOX_MEMORY_MB
+              value: {{ .Values.sandbox.limits.memoryMB | quote }}
+            - name: SANDBOX_CPU_SECONDS
+              value: {{ .Values.sandbox.limits.cpuSeconds | quote }}
+            - name: SANDBOX_WALL_SECONDS
+              value: {{ .Values.sandbox.limits.wallSeconds | quote }}
+            # Read-only use: which chats have files (they get no web tools).
+            - name: MONGO_URI
+              valueFrom:
+                secretKeyRef:
+                  name: librechat
+                  key: MONGO_URI
+          ports:
+            - name: sandbox-files
+              containerPort: 8001
+          startupProbe:
+            exec:
+              command: ["python3", "-c", "import urllib.request as u; u.build_opener(u.ProxyHandler({})).open('http://127.0.0.1:8000/healthz', timeout=3)"]
+            periodSeconds: 2
+            failureThreshold: 30
+          livenessProbe:
+            exec:
+              command: ["python3", "-c", "import urllib.request as u; u.build_opener(u.ProxyHandler({})).open('http://127.0.0.1:8000/healthz', timeout=5)"]
+            periodSeconds: 30
+            timeoutSeconds: 10
+          resources:
+            {{- toYaml .Values.sandbox.resources | nindent 12 }}
+          securityContext:
+            # Its own user: LibreChat's files are readable through the pod's
+            # fsGroup; the run limits count only this user's processes.
+            runAsUser: 10001
+            runAsGroup: 10001
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            # LibreChat's uploads volume, read-only: images/<user id>/ and
+            # uploads/<user id>/ hold the chat's photos and files.
+            - name: uploads
+              mountPath: /librechat-files
+              readOnly: true
+            - name: sandbox-work
+              mountPath: /work
+            - name: sandbox-tmp
+              mountPath: /tmp
+      {{- end }}
       containers:
         - name: librechat
           image: {{ .Values.librechat.image }}
@@ -91,6 +160,16 @@ spec:
             claimName: librechat-uploads
         - name: logs
           emptyDir: {}
+        {{- if .Values.sandbox.enable }}
+        - name: sandbox-work
+          emptyDir:
+            medium: Memory
+            sizeLimit: {{ .Values.sandbox.workSize }}
+        - name: sandbox-tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 64Mi
+        {{- end }}
 ---
 apiVersion: v1
 kind: Service
@@ -105,6 +184,21 @@ spec:
     - name: http
       port: 3080
       targetPort: http
+{{- if .Values.sandbox.enable }}
+---
+# Download links for files the sandbox made (random per file, kept a day).
+apiVersion: v1
+kind: Service
+metadata:
+  name: librechat-sandbox-files
+spec:
+  selector:
+    app.kubernetes.io/name: librechat
+  ports:
+    - name: http
+      port: 8001
+      targetPort: sandbox-files
+{{- end }}
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -116,6 +210,18 @@ spec:
   hostnames:
     - {{ .Values.librechat.hostname | quote }}
   rules:
+    {{- if .Values.sandbox.enable }}
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /sandbox-files/
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: librechat-sandbox-files
+          port: 8001
+          weight: 1
+    {{- end }}
     - matches:
         - path:
             type: PathPrefix

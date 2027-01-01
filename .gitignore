@@ -3,3 +3,5 @@
 /k8s-etcd-*.db
 /mayastor-etcd-*.db
 /terraform-state-before-moves-*.tfstate
+__pycache__/
+*.pyc

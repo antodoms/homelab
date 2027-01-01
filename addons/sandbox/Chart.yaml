@@ -1,0 +1,6 @@
+apiVersion: v2
+name: sandbox
+description: Internet side of the homelab chat's sandbox - a fetcher limited to the public internet, and SearXNG search
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

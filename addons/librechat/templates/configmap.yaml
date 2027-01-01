@@ -22,9 +22,10 @@ data:
       runCode: false
       # File search needs a RAG API, which isn't set up.
       fileSearch: false
-      # No MCP servers added from the page (they could be outside services).
+      # Only the MCP server listed below (the sandbox, inside this pod);
+      # none can be added from the page (they could be outside services).
       mcpServers:
-        use: false
+        use: {{ .Values.sandbox.enable }}
         create: false
     speech:
       speechTab:
@@ -33,7 +34,85 @@ data:
         # no local speech server, so both are off (no microphone button).
         speechToText: false
         textToSpeech: false
+    {{- if .Values.sandbox.enable }}
+    # Code sandbox (images/homelab-sandbox, docs/sandbox.md): a sidecar in
+    # this pod on 127.0.0.1. LibreChat blocks private addresses for MCP
+    # unless listed here.
+    mcpSettings:
+      allowedAddresses:
+        - "127.0.0.1:8000"
+    mcpServers:
+      sandbox:
+        title: "Homelab sandbox"
+        description: "Runs code at home; web access only with your OK"
+        type: streamable-http
+        url: http://127.0.0.1:8000/mcp
+        headers:
+          # Whose uploads: images/<user id>/ and uploads/<user id>/.
+          X-User-Id: "{{ "{{LIBRECHAT_USER_ID}}" }}"
+        requestHeaders:
+          # Which chat: its own folder, and whether it holds the user's files.
+          X-Conversation-Id: "{{ "{{LIBRECHAT_BODY_CONVERSATIONID}}" }}"
+        # Tells the model how to use the tools instead of suggesting an app.
+        serverInstructions: true
+        chatMenu: true
+        # A run may take 150 s; pip downloads longer.
+        timeout: 360000
+    # Memory across chats: the model saves a note only when asked ("remember
+    # that ..."), with the set_memory tool; no background memory agent (it
+    # would be an extra model call on the one GPU). Notes live in the
+    # in-cluster Mongo, are listed and editable under Settings >
+    # Personalization, and are sent with every request, so they're capped
+    # small (the 9B has 16k tokens of context).
+    memory:
+      tokenLimit: {{ .Values.librechat.memory.tokenLimit }}
+      personalize: true
+    # The homelab assistant: llama.cpp with the sandbox switched on, the
+    # default for new chats. The plain models stay under llama.cpp.
+    modelSpecs:
+      list:
+        - name: homelab-assistant
+          label: "Homelab assistant (9B)"
+          description: "Runs code for you: photos, files, documents. Web only with your OK."
+          default: true
+          group: "llama.cpp"
+          mcpServers: ["sandbox"]
+          memory: true
+          preset:
+            endpoint: "llama.cpp"
+            model: "qwen3.5-9b"
+            promptPrefix: "You are the homelab assistant. Do tasks yourself with the sandbox tools: write code, run it, read the result, fix errors, and give the user the finished files with their links."
+        - name: homelab-assistant-4b
+          label: "Homelab assistant (4B, quicker)"
+          description: "Same tools, faster, more room for photos, weaker at code."
+          group: "llama.cpp"
+          mcpServers: ["sandbox"]
+          memory: true
+          preset:
+            endpoint: "llama.cpp"
+            model: "qwen3.5-4b"
+            promptPrefix: "You are the homelab assistant. Do tasks yourself with the sandbox tools: write code, run it, read the result, fix errors, and give the user the finished files with their links."
+    {{- end }}
     endpoints:
+      {{- if .Values.sandbox.enable }}
+      agents:
+        # Anything that leaves the home needs the user's OK first, on a card
+        # in the chat showing the exact search words, addresses or package
+        # names (which the user can edit or reject). LibreChat enforces
+        # this, not the model. Each call asks again: no "always allow".
+        # Tools are listed one by one (a server-wide wildcard has a bug).
+        toolApproval:
+          enabled: true
+          mode: default
+          allowAlways: false
+          allow:
+            - "mcp:sandbox:run_code"
+          ask:
+            - "mcp:sandbox:web_search"
+            - "mcp:sandbox:fetch_urls"
+            - "mcp:sandbox:pip_install"
+          reason: "{tool} sends the words or addresses below to the internet. Check there is nothing personal in them."
+      {{- end }}
       custom:
         # OpenAI-style endpoint; the model list comes from /v1/models.
         # llama.cpp has no key, so this one is ignored.

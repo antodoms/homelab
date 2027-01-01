@@ -109,9 +109,9 @@ Open https://ai.homelab.home, sign in with Zoho, pick **llama.cpp** and
 
 ## Models and photos
 
-Both models read photos as well as text (attach them with **+**); they
-answer in text only, so they can describe, compare or pick photos but can't
-make a new image such as a collage.
+Both models read photos as well as text (attach them with **+**). On their
+own they answer in text only; the **Homelab assistant** (below) also runs
+code, so it can make a collage, a PDF or a spreadsheet and give you the file.
 
 | Model | Use it for | Context | Notes |
 |---|---|---|---|
@@ -126,6 +126,30 @@ the GPU back to the 4B the next time it runs.
 Each photo is cut to at most 1024 tokens, so about 10 photos fit in one 4B
 or 9B chat. LibreChat stops at 10 files per message.
 
+## Code sandbox
+
+The **Homelab assistant** (the default for new chats) can write and run its
+own code on your files, offline, and reach the web only with your OK on each
+request. See [sandbox.md](sandbox.md).
+
+## Memory across chats
+
+With the Homelab assistant, say "remember that ..." and the model saves a
+short note (the `set_memory` tool); it's then given to the model in every
+new chat. Nothing is saved unless asked: there is no background memory
+agent, which would need an extra model call on the one GPU.
+
+- See, edit or delete notes under **Settings > Personalization**; turn
+  memory off for yourself there too.
+- All notes together are capped at 800 tokens
+  (`librechat.memory.tokenLimit`), because they're sent with every request
+  and the 9B has 16k tokens of context.
+- Stored in the in-cluster MongoDB with the chats. There is no Mongo
+  backup in this repo yet: losing the Mongo volume loses chats and notes.
+- Notes are sent with chats that may use the web tools. Those tools only
+  send what the approval card shows, so check the card for personal
+  details.
+
 ## What stays at home
 
 Nothing typed, uploaded or said in the chat is sent outside the home
@@ -136,6 +160,9 @@ network; checked against LibreChat v0.9.0's config (2027-01-01):
 - **Files and photos**: stored on the local `librechat-uploads` volume
   (the default `local` file strategy), sent only to llama.cpp as part of a
   message. No S3/Firebase/Azure storage, no RAG API, no OCR service.
+- **Code sandbox**: the model's code runs with no network. Web search,
+  downloads and package installs happen only after you approve each one,
+  and never in chats that hold your files (see sandbox.md).
 - **Turned off in `librechat.yaml`**: web search (it works without a key
   through a public search API, so it would send search terms out), the code
   interpreter (LibreChat's hosted service), file search, adding MCP servers

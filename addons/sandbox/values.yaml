@@ -1,0 +1,32 @@
+# Internet side of the homelab chat's code sandbox (docs/sandbox.md). The
+# chat's sidecar (addons/librechat) calls these only for tool calls the user
+# approved in the chat: web_search -> SearXNG, fetch_urls/pip_install ->
+# the fetcher. Neither ever gets the user's files.
+
+fetcher:
+  # Built by .github/workflows/sandbox-image.yaml from images/homelab-sandbox.
+  image: ghcr.io/antodoms/homelab-sandbox:0.1.0
+  resources:
+    requests:
+      cpu: 20m
+      memory: 64Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+  # Scratch for pip downloads (memory-backed, counts toward the limit).
+  workSize: 512Mi
+
+searxng:
+  # SearXNG (AGPL-3.0): asks public search engines (Google, Bing,
+  # DuckDuckGo, Brave, Wikipedia, ...) and merges the results. Only the
+  # search words reach them, from the home's internet address.
+  image: searxng/searxng:2026.12.29-7ec38c4a1
+  # Signs SearXNG's own links (image proxy, which is off); no login uses
+  # it. Override from SOPS as sandbox.searxng.secretKey if you like.
+  secretKey: ""
+  resources:
+    requests:
+      cpu: 20m
+      memory: 128Mi
+    limits:
+      memory: 512Mi

@@ -38,6 +38,11 @@ librechat:
       - qwen3.5-4b
       - qwen3.5-9b
 
+  # Cross-chat memory (Homelab assistant only): total size of all saved
+  # notes, in tokens. Sent with every request.
+  memory:
+    tokenLimit: 800
+
   # Uploaded files and avatars.
   uploads:
     storageClassName: mayastor-sc
@@ -49,6 +54,33 @@ librechat:
       memory: 512Mi
     limits:
       memory: 1Gi
+
+# Code sandbox: a sidecar MCP server (images/homelab-sandbox) that lets the
+# model run its own Python/bash, offline, on the chat's files, and reach
+# the internet only through tool calls the user approves (the fetcher and
+# SearXNG in addons/sandbox). docs/sandbox.md.
+sandbox:
+  enable: true
+  # Built by .github/workflows/sandbox-image.yaml; same tag as addons/sandbox.
+  image: ghcr.io/antodoms/homelab-sandbox:0.1.0
+  fetcherURL: http://sandbox-fetcher.sandbox.svc.cluster.local:8080
+  searxngURL: http://searxng.sandbox.svc.cluster.local:8080
+  limits:
+    # Per run of the model's code. One run at a time.
+    memoryMB: 2048
+    cpuSeconds: 120
+    wallSeconds: 150
+  # Chat folders and download links: memory-backed (they count toward the
+  # memory limit below, and a full folder gives "no space" instead of
+  # evicting the pod). Emptied when the pod restarts.
+  workSize: 1Gi
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: "2"
+      memory: 4Gi
 
 mongodb:
   # LibreChat's database (users, chats). Mongo 5+ needs AVX; the Talos VMs
