@@ -22,9 +22,10 @@ data:
       runCode: false
       # File search needs a RAG API, which isn't set up.
       fileSearch: false
-      # No MCP servers added from the page (they could be outside services).
+      # Only the MCP servers listed below (photo tools, inside this pod);
+      # none can be added from the page (they could be outside services).
       mcpServers:
-        use: false
+        use: {{ .Values.photoTools.enable }}
         create: false
     speech:
       speechTab:
@@ -33,6 +34,27 @@ data:
         # no local speech server, so both are off (no microphone button).
         speechToText: false
         textToSpeech: false
+    {{- if .Values.photoTools.enable }}
+    # Photo tools (files/photo-tools): a sidecar in this pod, on 127.0.0.1.
+    # LibreChat blocks private addresses for MCP unless listed here.
+    mcpSettings:
+      allowedAddresses:
+        - "127.0.0.1:8000"
+    mcpServers:
+      photo-tools:
+        title: "Photo tools"
+        description: "Make collages and edit your uploaded photos, at home"
+        type: streamable-http
+        url: http://127.0.0.1:8000/mcp
+        headers:
+          # Which user's photos to read: images/<user id>/ on the uploads volume.
+          X-User-Id: "{{ "{{LIBRECHAT_USER_ID}}" }}"
+        # Tells the model to use the tools instead of suggesting an app.
+        serverInstructions: true
+        chatMenu: true
+        # A 9B answer plus a 90 s sandbox job.
+        timeout: 120000
+    {{- end }}
     endpoints:
       custom:
         # OpenAI-style endpoint; the model list comes from /v1/models.

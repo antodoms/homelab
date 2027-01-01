@@ -50,6 +50,33 @@ librechat:
     limits:
       memory: 1Gi
 
+# Photo tools: a sidecar MCP server that lets the model make collages and
+# run Python on the chat's photos in a sandbox (no network, memory/CPU
+# limits). Code in files/photo-tools; docs/librechat.md "Photo tools".
+photoTools:
+  enable: true
+  # Stock Python; Pillow is installed by an init container (pinned by hash).
+  image: python:3.13.18-slim-bookworm
+  pillow:
+    version: "13.0.0"
+    # pillow-13.0.0-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl
+    sha256: 5f56499c1a74d2b862beb0c33b8016f99d095858455df9d21583bbbc1c15b582
+  sandbox:
+    # Per job (one collage or script). The container limit below is the
+    # hard ceiling for the server plus one job.
+    memoryMB: 1200
+    cpuSeconds: 60
+    wallSeconds: 90
+    # Scratch space for jobs; each job's folder is deleted when it ends.
+    workSize: 1Gi
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: "2"
+      memory: 1536Mi
+
 mongodb:
   # LibreChat's database (users, chats). Mongo 5+ needs AVX; the Talos VMs
   # use cpu_type "host", so they have it when the host CPU does.

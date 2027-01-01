@@ -109,9 +109,9 @@ Open https://ai.homelab.home, sign in with Zoho, pick **llama.cpp** and
 
 ## Models and photos
 
-Both models read photos as well as text (attach them with **+**); they
-answer in text only, so they can describe, compare or pick photos but can't
-make a new image such as a collage.
+Both models read photos as well as text (attach them with **+**). On their
+own they answer in text only; with **Photo tools** turned on (below) they
+can also make a collage or edit photos and show you the picture.
 
 | Model | Use it for | Context | Notes |
 |---|---|---|---|
@@ -126,6 +126,83 @@ the GPU back to the 4B the next time it runs.
 Each photo is cut to at most 1024 tokens, so about 10 photos fit in one 4B
 or 9B chat. LibreChat stops at 10 files per message.
 
+## Photo tools
+
+A small tool server (`files/photo-tools` in `addons/librechat`) runs as a
+sidecar in the LibreChat pod and gives the model three tools:
+
+| Tool | What it does |
+|---|---|
+| `make_collage` | Ready-made collage of the latest uploaded photos (or chosen ones): `mosaic` (keeps each photo's shape), `grid` or `hero` (first photo big); canvas `story` 1080x1920 (phone status), `portrait`, `square` or `landscape`; optional caption, background colour, gaps and rounded corners |
+| `run_python` | Runs a Python script the model writes (standard library + Pillow) on the photos, for anything else: crop, rotate, resize, add text, convert |
+| `list_photos` | Numbers the recent uploads (#1 = newest) so the model can pick some |
+
+The finished picture appears in the chat as an image you can open and save.
+
+### How to use it
+
+1. Start a new chat, pick **llama.cpp** and a model (`qwen3.5-9b` follows
+   longer instructions better; `qwen3.5-4b` is quicker).
+2. Under the message box, open the MCP servers menu and tick **Photo
+   tools**. It stays on for that chat.
+3. Attach the photos with **+** (up to 10 per message) and ask, e.g.
+   "Make a collage of these for my WhatsApp status with the caption Happy
+   5th anniversary".
+
+Notes:
+
+- "The latest upload" means the photos uploaded within 10 minutes of the
+  newest one, in upload order. Upload the collage's photos together, and
+  ask for the collage after uploading them. To use older photos, ask the
+  model to list them first and pick by number.
+- The model also sees each photo, which uses ~1024 tokens each; 10 photos
+  fit in a new chat. If a long chat runs out of room, start a new one.
+- Captions can't show emoji (the built-in font has none); they are left out.
+- The ready-made collage is reliable. Scripts the model writes for
+  `run_python` can be wrong, especially from the 4B; if one fails, ask
+  again or use the 9B.
+
+### What the tools can reach
+
+- **Photos**: LibreChat saves chat photos on its uploads volume under
+  `images/<user id>/`. The sidecar mounts only that folder, read-only, and
+  LibreChat tells it which user is asking (`X-User-Id`), so it only lists
+  that user's photos. A script can read any file in that folder; with more
+  than one user, each user's script could read the others' photos.
+- **Network**: none. The server listens on `127.0.0.1:8000` only, so only
+  LibreChat in the same pod can call it (no Service, no route). Each job
+  (collage or script) runs in a child process that first installs a
+  seccomp filter refusing network sockets (and `io_uring`, `ptrace`,
+  namespaces, mounts, BPF, keyrings). This works without Cilium; the
+  cluster's NetworkPolicies are not enforced until Cilium is on, so they
+  aren't relied on here.
+- **Cluster and secrets**: the pod gets no service account token; the
+  sidecar has no LibreChat or Mongo secrets in its environment, runs as its
+  own user (10001), with a read-only root filesystem and no capabilities.
+- **Limits per job**: ~1.2 GB memory, 60 s CPU, 90 s wall time, 100 MB per
+  file, 64 processes; one job at a time. The job's folder (on a 1 GiB
+  emptyDir) is deleted when it ends, and leftovers when the sidecar starts.
+  The sidecar's own limit is 2 CPU / 1.5 GiB.
+- **Downloads**: an init container installs Pillow from PyPI on each pod
+  start, pinned by version and SHA-256 (`photoTools.pillow` in
+  `values.yaml`). Nothing else is fetched; no photo leaves the pod.
+
+Why not a VM or LibreChat's code interpreter: LibreChat's "Run code" talks to
+the Code Interpreter API (now open source, Apache-2.0), but that is five
+services plus Redis and S3 storage, and its sandbox wants KVM for real
+isolation. A sidecar with one ready-made tool suits one GPU and small models
+better. Turn it all off with `photoTools.enable: false`.
+
+### Check
+
+```sh
+kubectl -n librechat get pods
+kubectl -n librechat logs deploy/librechat -c photo-tools | tail
+```
+
+The log shows `photo-tools listening on 127.0.0.1:8000` and one line per
+tool call. LibreChat's own log shows the `photo-tools` MCP server connecting.
+
 ## What stays at home
 
 Nothing typed, uploaded or said in the chat is sent outside the home
@@ -136,6 +213,8 @@ network; checked against LibreChat v0.9.0's config (2027-01-01):
 - **Files and photos**: stored on the local `librechat-uploads` volume
   (the default `local` file strategy), sent only to llama.cpp as part of a
   message. No S3/Firebase/Azure storage, no RAG API, no OCR service.
+- **Photo tools**: run inside the LibreChat pod with no network (see
+  above).
 - **Turned off in `librechat.yaml`**: web search (it works without a key
   through a public search API, so it would send search terms out), the code
   interpreter (LibreChat's hosted service), file search, adding MCP servers
