@@ -58,6 +58,15 @@ data:
         chatMenu: true
         # A run may take 150 s; pip downloads longer.
         timeout: 360000
+    # Memory across chats: the model saves a note only when asked ("remember
+    # that ..."), with the set_memory tool; no background memory agent (it
+    # would be an extra model call on the one GPU). Notes live in the
+    # in-cluster Mongo, are listed and editable under Settings >
+    # Personalization, and are sent with every request, so they're capped
+    # small (the 9B has 16k tokens of context).
+    memory:
+      tokenLimit: {{ .Values.librechat.memory.tokenLimit }}
+      personalize: true
     # The homelab assistant: llama.cpp with the sandbox switched on, the
     # default for new chats. The plain models stay under llama.cpp.
     modelSpecs:
@@ -68,6 +77,7 @@ data:
           default: true
           group: "llama.cpp"
           mcpServers: ["sandbox"]
+          memory: true
           preset:
             endpoint: "llama.cpp"
             model: "qwen3.5-9b"
@@ -77,6 +87,7 @@ data:
           description: "Same tools, faster, more room for photos, weaker at code."
           group: "llama.cpp"
           mcpServers: ["sandbox"]
+          memory: true
           preset:
             endpoint: "llama.cpp"
             model: "qwen3.5-4b"
