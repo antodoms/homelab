@@ -1,0 +1,23 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: searxng
+data:
+  # https://docs.searxng.org/admin/settings/
+  settings.yml: |
+    use_default_settings: true
+    general:
+      instance_name: homelab
+      enable_metrics: false
+    server:
+      # Only the chat's sidecar calls it, inside the cluster.
+      limiter: false
+      public_instance: false
+      image_proxy: false
+      method: GET
+    search:
+      safe_search: 1
+      autocomplete: ""
+      formats: [html, json]
+    outgoing:
+      request_timeout: 5.0
