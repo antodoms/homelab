@@ -47,10 +47,13 @@ data:
         description: "Runs code at home; web access only with your OK"
         type: streamable-http
         url: http://127.0.0.1:8000/mcp
-        headers:
+        # Sent only with a chat's tool calls. Kept out of `headers` on
+        # purpose: a per-user placeholder there makes LibreChat skip listing
+        # the server's tools at startup ("0 tools"); requestHeaders are left
+        # out of that listing, so the tools are known from the start.
+        requestHeaders:
           # Whose uploads: images/<user id>/ and uploads/<user id>/.
           X-User-Id: "{{ "{{LIBRECHAT_USER_ID}}" }}"
-        requestHeaders:
           # Which chat: its own folder, and whether it holds the user's files.
           X-Conversation-Id: "{{ "{{LIBRECHAT_BODY_CONVERSATIONID}}" }}"
         # Tells the model how to use the tools instead of suggesting an app.
