@@ -55,7 +55,7 @@ if the 9B shows fewer than 33, it runs slower but works.
 
 The 4B answers without thinking first (`reasoning = off`), which keeps
 HolmesGPT's tool calls quick. The 9B thinks, capped at 2048 tokens
-(`reasoning-budget`). Each photo is limited to 1024 tokens
+(`reasoning-budget`). Each photo is limited to 768 tokens
 (`--image-max-tokens`), so about 10 photos fit in one chat.
 
 The models only reply in text: they can describe and compare photos, not
@@ -242,7 +242,7 @@ If a model fails to load with a flash-attention or KV-cache error, set
 cache doubles: ~1 GiB for the 4B at 32k).
 
 If the 9B fails with an out-of-memory error while reading a photo, lower
-`imageMaxTokens` (for example to 768), or switch the 9B to `Q4_K_S`
+`imageMaxTokens` (for example to 512), or switch the 9B to `Q4_K_S`
 (0.27 GiB smaller).
 
 ### Going back to the text-only model

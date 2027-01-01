@@ -134,8 +134,16 @@ current one first: expect a wait of several seconds to a minute, and on its
 first use the 9B downloads (~6.6 GB) before it answers. HolmesGPT switches
 the GPU back to the 4B the next time it runs.
 
-Each photo is cut to at most 1024 tokens, so about 10 photos fit in one 4B
+Each photo is cut to at most 768 tokens, so about 10 photos fit in one 4B
 or 9B chat. LibreChat stops at 10 files per message.
+
+The two "Homelab assistant" specs tell LibreChat how much of the chat to
+send (`maxContextTokens`: 11.5k for the 9B, 28k for the 4B), because its
+built-in table thinks Qwen3.5 has a 262k window. Older turns are dropped
+from what the model sees once a chat grows past that, and photos are sent
+only with the message they came in (`resendFiles: false`); later turns
+reach them through the sandbox. Without this, a long chat filled the 9B's
+16k and a reply stopped mid tool call with "maximum output token limit".
 
 ## Artifacts (web pages, small apps, diagrams)
 
