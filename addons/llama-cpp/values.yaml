@@ -94,8 +94,18 @@ llamaCpp:
         top-k: "0"
         min-p: "0"
         # The experts run on the CPU, so more threads than the other
-        # models' 4 (the VM has 16 real cores).
+        # models' 4 (the VM has 16 vCPUs, with AVX2/FMA).
         threads: "8"
+        # Read the weights into memory instead of memory-mapping them. With
+        # mmap, the expert weights --fit sends to the CPU stay in the file's
+        # layout: llama.cpp can't repack them for its faster AVX2 kernels
+        # (its log warns "tensor overrides to CPU are used with mmap
+        # enabled"). First measurement with mmap: 5.4 tok/s. This makes the
+        # ~6 GB on the CPU side count towards the pod's memory limit.
+        load-mode: "none"
+        # More log detail (CPU backend, offloaded layers, buffer sizes) to
+        # see how --fit split the model. Drop once it is tuned.
+        log-verbosity: "4"
   modelsMax: 1
   # Photos are cut to at most this many tokens each (Qwen's default allows
   # far more), so 10 phone photos (~7.7k tokens) plus the tools and the
