@@ -20,8 +20,8 @@ data:
       webSearch: false
       # The code interpreter is LibreChat's hosted service: off.
       runCode: false
-      # File search needs a RAG API, which isn't set up.
-      fileSearch: false
+      # File search: the in-cluster RAG API (templates/documents.yaml).
+      fileSearch: {{ .Values.documents.enable }}
       # No MCP servers added from the page (they could be outside services).
       mcpServers:
         use: false
@@ -58,8 +58,23 @@ data:
   NO_INDEX: "true"
   # Envoy Gateway is the one proxy in front.
   TRUST_PROXY: "1"
-  # No Meilisearch.
-  SEARCH: "false"
+  # Search in old chats: the in-cluster Meilisearch (templates/search.yaml).
+  SEARCH: {{ .Values.search.enable | quote }}
+  {{- if .Values.search.enable }}
+  MEILI_HOST: http://librechat-meilisearch:7700
+  MEILI_NO_ANALYTICS: "true"
+  {{- end }}
+  {{- if .Values.documents.enable }}
+  # Questions about documents (templates/documents.yaml).
+  RAG_API_URL: http://librechat-rag:8000
+  {{- end }}
+  {{- if .Values.artifacts.enable }}
+  # Artifact previews from home, not CodeSandbox (templates/artifacts.yaml).
+  # React artifacts use the first; HTML, SVG, Markdown and code the second,
+  # which becomes "<random id>-preview.<domain>" for each preview.
+  SANDPACK_BUNDLER_URL: {{ printf "https://sandpack.%s" (include "librechat.domain" .) | quote }}
+  SANDPACK_STATIC_BUNDLER_URL: {{ printf "https://preview.%s" (include "librechat.domain" .) | quote }}
+  {{- end }}
   # Sign-in: Zoho only. No password accounts, no sign-up form.
   ALLOW_EMAIL_LOGIN: "false"
   ALLOW_REGISTRATION: "false"
