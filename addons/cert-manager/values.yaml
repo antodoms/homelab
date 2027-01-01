@@ -1,4 +1,16 @@
 cert-manager:
+  # Critical app: controller, webhook and cainjector stay off nodes labelled
+  # homelab/critical-apps=avoid (talos-worker-00 on hp-gpu). Without the
+  # webhook, nothing that holds a Certificate can be synced. See
+  # docs/critical-apps.md.
+  affinity: &critical
+    nodeAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        nodeSelectorTerms:
+          - matchExpressions:
+              - key: homelab/critical-apps
+                operator: NotIn
+                values: ["avoid"]
   extraArgs:
   - --enable-certificate-owner-ref=true
   crds:
@@ -8,9 +20,11 @@ cert-manager:
     defaultIssuerName: letsencrypt
     defaultIssuerKind: ClusterIssuer
   webhook:
+    affinity: *critical
     serviceAccount:
       create: true
   cainjector:
+    affinity: *critical
     serviceAccount:
       create: true
   serviceAccount:

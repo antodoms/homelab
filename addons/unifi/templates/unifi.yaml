@@ -18,6 +18,10 @@ spec:
       annotations:
         checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") . | sha256sum }}
     spec:
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       # The linuxserver image starts as root (s6) and drops to PUID/PGID.
       containers:
         - name: unifi

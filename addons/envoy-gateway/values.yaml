@@ -24,6 +24,19 @@ gateway-helm:
   deployment:
     envoyGateway:
       replicas: 1
+    # Critical app: the Envoy Gateway controller stays off nodes labelled
+    # homelab/critical-apps=avoid (talos-worker-00 on hp-gpu). The Envoy
+    # proxies get the same rule in templates/envoyproxy.yaml.
+    # See docs/critical-apps.md.
+    pod:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: homelab/critical-apps
+                    operator: NotIn
+                    values: ["avoid"]
     ports:
       - name: grpc
         port: 18000

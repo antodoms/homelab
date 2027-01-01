@@ -1,6 +1,16 @@
 argo-cd:
   global:
     addPrometheusAnnotations: true
+    # Critical app: every Argo CD pod stays off nodes labelled
+    # homelab/critical-apps=avoid (talos-worker-00 on hp-gpu), so GitOps keeps
+    # working when that server is off. See docs/critical-apps.md.
+    affinity:
+      nodeAffinity:
+        type: hard
+        matchExpressions:
+          - key: homelab/critical-apps
+            operator: NotIn
+            values: ["avoid"]
 
   configs:
     # General Argo CD configuration

@@ -110,5 +110,15 @@ data "talos_machine_configuration" "controller" {
         }
       }
     }),
-  ])
+  ],
+  # Extra Kubernetes node labels from config/vars/<account>.json
+  # ("node_labels"), e.g. homelab/critical-apps=avoid on talos-worker-00 keeps
+  # critical apps off hp-gpu (docs/critical-apps.md).
+  length(try(each.value.node_labels, {})) > 0 ? [
+    yamlencode({
+      machine = {
+        nodeLabels = each.value.node_labels
+      }
+    }),
+  ] : [])
 }

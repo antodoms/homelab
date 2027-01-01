@@ -25,9 +25,12 @@
             "hostname": "talos-worker-00",
             "vm_id": 300,
             "cpu": "24",
-            "mem": 147456,
+            "mem": 81920,
             "node": "hp-gpu",
-            "storage": true
+            "storage": true,
+            "node_labels": {
+                "homelab/critical-apps": "avoid"
+            }
         }
     ],
     "worker_nodes": [],

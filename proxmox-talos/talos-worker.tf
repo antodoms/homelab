@@ -8,7 +8,7 @@ data "talos_machine_configuration" "worker" {
   kubernetes_version = local.kubernetes_version
   examples           = false
   docs               = false
-  config_patches = [
+  config_patches = concat([
     yamlencode(local.common_machine_config),
     yamlencode(local.storage_node_machine_config),
     yamlencode({
@@ -35,5 +35,14 @@ data "talos_machine_configuration" "worker" {
         }
       }
     }),
-  ]
+  ],
+  # Extra node labels from config/vars/<account>.json ("node_labels");
+  # see docs/critical-apps.md.
+  length(try(each.value.node_labels, {})) > 0 ? [
+    yamlencode({
+      machine = {
+        nodeLabels = each.value.node_labels
+      }
+    }),
+  ] : [])
 }

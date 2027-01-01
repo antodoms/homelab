@@ -24,6 +24,11 @@ spec:
                   - matchExpressions:
                       - key: node.kubernetes.io/exclude-from-external-load-balancers
                         operator: DoesNotExist
+                      # Critical app: off talos-worker-00 (hp-gpu), see
+                      # docs/critical-apps.md. Same term as above, so both apply.
+                      - key: homelab/critical-apps
+                        operator: NotIn
+                        values: ["avoid"]
       envoyService:
         type: LoadBalancer
         annotations:
