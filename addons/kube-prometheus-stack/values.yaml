@@ -91,6 +91,22 @@ kube-prometheus-stack:
               labels: {host: {{ $name | quote }}}
           {{- end }}
         {{- end }}
+        {{- /* iLO/IPMI sensors (temperatures, fans, power) via ipmi_exporter,
+               only on hosts with a BMC (proxmoxIpmiHosts below). */}}
+        {{- $ipmi := list }}
+        {{- range $name := .Values.proxmoxIpmiHosts | default list }}
+        {{- if hasKey $hosts $name }}{{ $ipmi = append $ipmi $name }}{{ end }}
+        {{- end }}
+        {{- if $ipmi }}
+        - job_name: proxmox-ipmi
+          scrape_interval: 60s
+          scrape_timeout: 30s
+          static_configs:
+          {{- range $name := $ipmi }}
+            - targets: [{{ printf "%s:9290" (get $hosts $name) | quote }}]
+              labels: {host: {{ $name | quote }}}
+          {{- end }}
+        {{- end }}
         {{- else }}
         []
         {{- end }}
@@ -153,6 +169,10 @@ kube-prometheus-stack:
 
   # Filled from config/secrets/homelab.enc.yaml (see docs/proxmox-disk-monitoring.md).
   proxmoxHosts: {}
+  # Hosts with a BMC whose sensors ipmi_exporter reads (port 9290). Names
+  # only; addresses come from proxmoxHosts. The Z440s have no BMC.
+  # See docs/server-temperatures.md.
+  proxmoxIpmiHosts: [hp-gpu]
 
   # Disk / ZFS health of the Proxmox hosts (see additionalScrapeConfigs).
   # warning/critical go to Telegram via the SOPS Alertmanager config.
@@ -235,7 +255,7 @@ kube-prometheus-stack:
               annotations:
                 summary: "{{ $labels.device }} on {{ $labels.host }} is at {{ $value }}°C"
             - alert: ProxmoxExporterDown
-              expr: up{job=~"proxmox-node|proxmox-smartctl"} == 0
+              expr: up{job=~"proxmox-node|proxmox-smartctl|proxmox-ipmi"} == 0
               for: 15m
               labels:
                 severity: warning

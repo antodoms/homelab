@@ -1,0 +1,12 @@
+# Grafana dashboard for the servers' temperatures, fans and power. The Grafana
+# sidecar loads every ConfigMap labelled grafana_dashboard=1.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: server-temperatures-dashboard
+  namespace: {{ .Release.Namespace }}
+  labels:
+    grafana_dashboard: "1"
+data:
+  server-temperatures.json: |-
+{{ .Files.Get "dashboards/server-temperatures.json" | indent 4 }}

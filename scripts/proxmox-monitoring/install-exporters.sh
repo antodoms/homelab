@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Installs node_exporter (host + ZFS pool health) and smartctl_exporter (per-disk
-# SMART) on the Proxmox hosts, so the in-cluster Prometheus can scrape them.
-# See docs/proxmox-disk-monitoring.md.
+# Installs node_exporter (host + ZFS pool health + hwmon temperatures),
+# smartctl_exporter (per-disk SMART) and, on hosts with a BMC such as hp-gpu's
+# iLO, ipmi_exporter (board/DIMM/PSU temperatures, fans, power) on the Proxmox
+# hosts, so the in-cluster Prometheus can scrape them.
+# See docs/proxmox-disk-monitoring.md and docs/server-temperatures.md.
 #
 # Run as root on any Proxmox host that can SSH to the others (e.g. hp-gpu):
 #   bash install-exporters.sh                 # all three hosts
@@ -19,12 +21,15 @@ NODE_EXPORTER_SHA256="5c00c5234f1ee45900b25539a5a0ab82146a098c15c16a4ec3bc855b59
 # disks (hp-gpu). Still unfixed upstream as of Dec 2026; re-check before bumping.
 SMARTCTL_EXPORTER_VERSION="0.14.0"
 SMARTCTL_EXPORTER_SHA256="875983cd27affc5a682401930e5a8eea3f06c325fe6d6a7228c5547d882685b3"
+IPMI_EXPORTER_VERSION="1.11.1"
+IPMI_EXPORTER_SHA256="cd69fbb70f827d7462f2b552cb8c3b7596543001af12e20dc9800097dc7bddfa"
 
 remote_install() {
   cat <<EOF
 set -euo pipefail
 NE_V=${NODE_EXPORTER_VERSION}; NE_SHA=${NODE_EXPORTER_SHA256}
 SC_V=${SMARTCTL_EXPORTER_VERSION}; SC_SHA=${SMARTCTL_EXPORTER_SHA256}
+IE_V=${IPMI_EXPORTER_VERSION}; IE_SHA=${IPMI_EXPORTER_SHA256}
 EOF
   cat <<'EOF'
 command -v smartctl >/dev/null || { apt-get update -qq && apt-get install -y -qq smartmontools; }
@@ -106,6 +111,52 @@ if [ "$code" != 200 ]; then
   exit 1
 fi
 echo "  disks:   ${n:-0} seen by smartctl_exporter"
+
+# Temperature sensors the host kernel already exposes (node_exporter's hwmon
+# collector reads these; nothing to install). Read-only: no i2c probing.
+echo "  hwmon:   $(cat /sys/class/hwmon/hwmon*/name 2>/dev/null | sort | uniq -c | awk '{printf "%s%s(x%s)", sep, $2, $1; sep=" "}')"
+
+# ipmi_exporter, only where SMBIOS lists an IPMI device (a BMC such as iLO).
+# It reads the BMC in-band through /dev/ipmi0 (FreeIPMI), so it needs root and
+# the ipmi_si + ipmi_devintf modules. Nothing is sent over the network to the
+# BMC and no BMC password is needed.
+if dmidecode -t 38 2>/dev/null | grep -q 'IPMI Device Information'; then
+  command -v ipmimonitoring >/dev/null || { apt-get update -qq && apt-get install -y -qq freeipmi-tools; }
+  printf 'ipmi_si\nipmi_devintf\n' >/etc/modules-load.d/ipmi-exporter.conf
+  modprobe ipmi_si 2>/dev/null || true; modprobe ipmi_devintf
+  fetch "https://github.com/prometheus-community/ipmi_exporter/releases/download/v${IE_V}/ipmi_exporter-${IE_V}.linux-amd64.tar.gz" "$IE_SHA" ie.tgz
+  install -m 0755 "ipmi_exporter-${IE_V}.linux-amd64/ipmi_exporter" /usr/local/bin/ipmi_exporter
+  mkdir -p /etc/ipmi_exporter
+  # Local (in-band) collection only. sel is left out: reading the event log is
+  # slow on iLO 4 and not needed for temperatures.
+  cat >/etc/ipmi_exporter/ipmi_local.yml <<CFG
+modules:
+  default:
+    collectors: [ipmi, dcmi, bmc, chassis]
+CFG
+  cat >/etc/systemd/system/ipmi_exporter.service <<UNIT
+[Unit]
+Description=Prometheus ipmi_exporter (homelab, scraped by k8s Prometheus)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/ipmi_exporter --web.listen-address=:9290 \
+  --config.file=/etc/ipmi_exporter/ipmi_local.yml
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+  systemctl daemon-reload
+  systemctl enable --now ipmi_exporter >/dev/null
+  systemctl restart ipmi_exporter
+  sleep 5
+  t=$(curl -fsS localhost:9290/metrics | grep -c '^ipmi_temperature_celsius{' || true)
+  echo "  ipmi:    ipmi_exporter up, ${t} temperature sensors from the BMC"
+else
+  echo "  ipmi:    no BMC on this host, ipmi_exporter not installed"
+fi
 EOF
 }
 
