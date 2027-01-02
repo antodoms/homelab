@@ -45,6 +45,7 @@ the KV cache is a quarter of a normal model's.
 | `qwen3.5-4b` | Default, loaded at start, HolmesGPT | 32k | 2.55 GiB | 0.63 GiB | 0.53 GiB | ~4.7 GiB |
 | `qwen3.5-9b` | Photos and harder questions, LibreChat only | 16k | 5.29 GiB | 0.86 GiB | 0.27 GiB | ~7.4 GiB |
 | `gpt-oss-20b` | Scripts and harder text questions, LibreChat only, **no photos** | 32k | ~12 GiB (MXFP4), split GPU + RAM | none | ~0.4 GiB | ~6-7 GiB on the GPU, the rest in RAM |
+| `qwen4-35b-a3b` | Smartest model here, photos and hard questions, LibreChat only | 32k | ~32 GB file (UD-IQ4_XS), ~21-25 GB loaded, split GPU + RAM | yes | small (hybrid attention) | ~6-7 GiB on the GPU, the rest in RAM |
 
 Weights and projector are the file sizes on Hugging Face (unsloth's GGUFs);
 the totals add an estimated ~1 GiB of compute buffers and are unmeasured.
@@ -87,6 +88,29 @@ It reads text only. It always thinks before it answers; the preset sets
 Use `medium` for harder code, at the cost of slower replies. The pod's
 memory limit is 20 GiB for it (talos-worker-02 has 72 GB). The first pick
 downloads ~12 GB.
+
+### Qwen4 35B-A3B (GPU + RAM)
+
+`qwen4-35b-a3b` is Alibaba's Qwen4 (Apache-2.0, December 2026,
+[unsloth/Qwen4-35B-A3B-GGUF](https://unsloth.ai/docs/models/qwen4-35b-a3b)),
+the smartest model that fits this server. On Artificial Analysis'
+Intelligence Index v5 it scores 25; Claude Opus 5.5 scores 58, and the best
+downloadable models (~32) need 300 GB or more. It reads photos.
+
+Like gpt-oss it is a mixture of experts: 35B parameters, ~3B used per
+token, so `--fit` keeps attention and the KV cache on the RX 470 and runs
+the experts from RAM (8 threads). Its file also holds ~20B "per-layer token
+embedding" parameters, of which only a few rows are read per token; the
+preset keeps them on the CPU (`override-tensor`) and reads them from disk
+on demand (`lazy-mode = on`, which needs `load-mode = mmap`), as unsloth
+recommends. So it uses ~21-25 GB of RAM + VRAM, not the file's ~32 GB
+(unsloth's figures; unmeasured here). The pod's memory limit is 32 GiB for
+it. Only one model is loaded at a time, so this replaces whichever was
+loaded. llama.cpp supports it (`qwen4exp`) from the pinned build b11749.
+
+It thinks before it answers, capped at 2048 tokens. Speed is untested;
+expect it in the range of gpt-oss. If it is too slow, a 12-16 GB NVIDIA
+card would keep more of it on the GPU.
 
 Threads and the KV cache type are in the preset's `[*]` section, not on the
 command line, because command-line options win over a model's own
@@ -262,6 +286,16 @@ curl -s -m 1800 localhost:8080/v1/chat/completions -H 'Content-Type: application
 kubectl -n llama-cpp logs deploy/llama-cpp | grep -i -E 'gpt-oss|offloaded|fit|CPU_Mapped|Vulkan0 model buffer|error' | tail -20
 ```
 
+For Qwen4 (the first run downloads ~32 GB, so allow 30 minutes or more):
+
+```sh
+curl -s -m 3600 localhost:8080/v1/chat/completions -H 'Content-Type: application/json' \
+  -d '{"model":"qwen4-35b-a3b","messages":[{"role":"user","content":"Write a Python function that checks whether a number is prime."}]}' \
+  | python3 -c 'import sys,json; r=json.load(sys.stdin); print(r["choices"][0]["message"]["content"]); print(r.get("timings"))'
+kubectl -n llama-cpp logs deploy/llama-cpp | grep -i -E 'qwen4|offloaded|fit|lazy|CPU_Mapped|Vulkan0 model buffer|error' | tail -20
+kubectl -n llama-cpp top pod
+```
+
 Finish with `kill %1`.
 
 `timings.predicted_per_second` is generation speed. Prometheus-style
@@ -290,6 +324,13 @@ memory (`OOMKilled` in `kubectl -n llama-cpp describe pod`), raise
 `resources.limits.memory`. If it is too slow to be useful, remove its entry
 from `llamaCpp.models`, `defaultModels` and the LibreChat model spec, and
 delete its files from `/models/hf`.
+
+If Qwen4 is killed for memory (`OOMKilled`), raise
+`resources.limits.memory` if worker-02 has room, or switch it to the
+smaller `UD-IQ3_XXS` (~29 GB file, ~17-19 GB loaded). If it fails to load
+with an unknown option or architecture error, bump the llama.cpp image. To
+drop it, remove its entry from `llamaCpp.models`, `defaultModels` and the
+LibreChat model spec, and delete its files from `/models/hf`.
 
 If the 9B fails with an out-of-memory error while reading a photo, lower
 `imageMaxTokens` (for example to 512), or switch the 9B to `Q4_K_S`

@@ -6,9 +6,10 @@ the model writes Python or bash, runs it, reads the output and errors,
 fixes its code and runs it again, then gives you the files.
 
 Pick **Homelab assistant (9B)** (the default for new chats), **Homelab
-assistant (4B, quicker)** or **Homelab assistant (gpt-oss 20B, text only)**
-under llama.cpp. gpt-oss can't see photos (it works on them only through
-code), but may write better scripts. The plain models have no tools.
+assistant (4B, quicker)**, **Homelab assistant (gpt-oss 20B, text only)** or
+**Homelab assistant (Qwen4 35B, smartest)** under llama.cpp. gpt-oss can't
+see photos (it works on them only through code), but may write better
+scripts. Qwen4 is the smartest and reads photos, but is slower. The plain models have no tools.
 
 Examples: "make a collage of these 10 photos for my WhatsApp status",
 "turn this PDF into a spreadsheet", "resize these to 1080 px and zip them",

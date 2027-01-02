@@ -47,6 +47,7 @@ librechat:
       - qwen3.5-4b
       - qwen3.5-9b
       - gpt-oss-20b
+      - qwen4-35b-a3b
 
   # Cross-chat memory (Homelab assistant only): total size of all saved
   # notes, in tokens. Sent with every request.
