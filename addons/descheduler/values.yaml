@@ -103,6 +103,7 @@ descheduler:
             - argocd
             - cert-manager
             - claude-agent
+            - cloudflared
             - falco
             - homebridge
             - kube-prometheus-stack

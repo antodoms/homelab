@@ -172,6 +172,7 @@ Sign-in to ArgoCD, Grafana, Wazuh and LibreChat goes through Zoho SSO.
 | AdGuard | - | DNS-level ad blocking |
 | Homebridge | legacy-2026-12-22 (1.11) | HomeKit bridge with the node's network, UI at `homebridge.homelab.home` ([docs](docs/homebridge.md)) |
 | UniFi Network Application | 10.6.111 | Controller for the UniFi access points, with its own MongoDB ([docs](docs/unifi.md)) |
+| cloudflared | 2026.12.2 | Cloudflare Tunnel connector, 2 pods; public hostnames are managed in the Cloudflare dashboard ([docs](docs/cloudflared.md)) |
 | CloudNativePG | 0.28.3 | PostgreSQL operator |
 | MongoDB backup | mongo 8.0.40 tools | Nightly `mongodump` of LibreChat, UniFi and MediaFusion to the NAS, 14 days kept ([docs](docs/mongodb-backup.md)) |
 
@@ -298,6 +299,7 @@ repo is public, so no server IPs go in Git.
 | [claude-agent.md](docs/claude-agent.md) | In-cluster Claude agent |
 | [network-addresses.md](docs/network-addresses.md) | Where IPs live (SOPS) |
 | [homebridge.md](docs/homebridge.md) | Homebridge, and moving it in from the LXC |
+| [cloudflared.md](docs/cloudflared.md) | Cloudflare Tunnel connector, and moving it in from VM 106 |
 | [unifi.md](docs/unifi.md) | UniFi controller, and moving it in from the LXC |
 | [ai-architecture.md](docs/ai-architecture.md) | How the homelab AI parts fit together, what reaches the internet |
 | [sandbox.md](docs/sandbox.md) | Code sandbox and web tools for the homelab chat |
