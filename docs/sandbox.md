@@ -21,6 +21,7 @@ Examples: "make a collage of these 10 photos for my WhatsApp status",
 | MCP server + code runner (`mcp_server.py`) | sidecar `sandbox` in the LibreChat pod (`addons/librechat`) | MCP on 127.0.0.1 only; the model's code has **none** |
 | Fetcher (`online_server.py`) | namespace `sandbox` (`addons/sandbox`) | public internet only |
 | SearXNG search | namespace `sandbox` | asks public search engines |
+| GitHub helper (`github_server.py`) | sidecar `github` in the LibreChat pod | GitHub API only, on 127.0.0.1 (docs/homelab-chat-github.md) |
 | Toolbox image | `images/homelab-sandbox`, built by `.github/workflows/sandbox-image.yaml` to `ghcr.io/antodoms/homelab-sandbox` | |
 
 ### Tools the model gets
@@ -31,6 +32,8 @@ Examples: "make a collage of these 10 photos for my WhatsApp status",
 | `web_search` | Searches through SearXNG | Yes, every time |
 | `fetch_urls` | Downloads up to 10 public addresses into `web/` and returns the pages' text | Yes, every time |
 | `pip_install` | Downloads packages from PyPI, installs them offline for this chat | Yes, every time |
+| `github_read` | Reads this repo (files, folders, the list of all files) into `repo/` | Yes, every time |
+| `github_pull_request` | Proposes a change to this repo as a new pull request (docs/homelab-chat-github.md) | Yes, every time; you merge on GitHub |
 
 The chat's folder keeps its files between steps for a day (and until the
 pod restarts): `uploads/latest/` (files just attached), `uploads/all/`
@@ -59,7 +62,7 @@ sqlite3, zip/7z; DejaVu, Liberation, Noto and Noto Color Emoji fonts.
    limits, a minimal environment and no secrets. This doesn't rely on
    Cilium (the cluster's NetworkPolicies aren't enforced yet).
 2. **Nothing leaves the home without your OK.** The only ways out are
-   `web_search`, `fetch_urls` and `pip_install`. LibreChat's tool approval
+   `web_search`, `fetch_urls`, `pip_install` and the two GitHub tools. LibreChat's tool approval
    (`endpoints.agents.toolApproval` in `librechat.yaml`) pauses each call
    and shows a card with the exact arguments: the search words, the
    addresses, the package names. You can approve, edit or reject. This is

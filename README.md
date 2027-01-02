@@ -160,7 +160,7 @@ Sign-in to ArgoCD, Grafana, Wazuh and LibreChat goes through Zoho SSO.
 |-----------|---------|-------------|
 | llama.cpp | b11749 | Shared LLM server on the RX 470 (Vulkan) on talos-worker-02, router mode with `qwen3.5-4b` (default, reads photos), `qwen3.5-9b` (reads photos) and `gpt-oss-20b` (text only, GPU + RAM) ([docs](docs/llama-cpp-gpu.md)) |
 | LibreChat | v0.9.0 | Chat page for llama.cpp at `ai.homelab.home`, home network only, with artifacts, chat search (Meilisearch) and document search (RAG API, embeddings server, pgvector) ([docs](docs/librechat.md)) |
-| Code sandbox | 0.1.1 | Lets the homelab chat write and run its own Python/bash and fetch public web pages; no personal data leaves the home ([docs](docs/sandbox.md)) |
+| Code sandbox | 0.2.0 | Lets the homelab chat write and run its own Python/bash, fetch public web pages, read this repo and open pull requests you review; no personal data leaves the home ([docs](docs/sandbox.md), [GitHub](docs/homelab-chat-github.md)) |
 | HolmesGPT | 0.45.0 | AI troubleshooting agent the Claude agent can query, on the shared llama.cpp |
 | Claude agent | - | In-cluster Claude Code Remote Control server with read-only cluster access ([docs](docs/claude-agent.md)) |
 
@@ -300,6 +300,7 @@ repo is public, so no server IPs go in Git.
 | [unifi.md](docs/unifi.md) | UniFi controller, and moving it in from the LXC |
 | [ai-architecture.md](docs/ai-architecture.md) | How the homelab AI parts fit together, what reaches the internet |
 | [sandbox.md](docs/sandbox.md) | Code sandbox and web tools for the homelab chat |
+| [homelab-chat-github.md](docs/homelab-chat-github.md) | Homelab chat reads the repo and opens pull requests (GitHub App, ruleset) |
 | [descheduler.md](docs/descheduler.md) | Keeping pods balanced across nodes |
 | [mongodb-backup.md](docs/mongodb-backup.md) | Nightly MongoDB backups to the NAS, and restoring one |
 | [critical-apps.md](docs/critical-apps.md) | Which apps stay off talos-worker-00, and why |

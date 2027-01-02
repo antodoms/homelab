@@ -11,6 +11,8 @@
 #   librechat.secrets.meiliMasterKey         search in old chats (search.enable)
 #   librechat.secrets.ragDbPassword /
 #     ragJwtSecret                           documents (documents.enable)
+#   librechat.github.appId / installationId /
+#     privateKey                             chat opens pull requests (optional)
 # Rendering fails with a clear message until they are set.
 librechat:
   image: ghcr.io/librechat-ai/librechat:v0.9.0
@@ -172,9 +174,17 @@ documents:
 sandbox:
   enable: true
   # Built by .github/workflows/sandbox-image.yaml; same tag as addons/sandbox.
-  image: ghcr.io/antodoms/homelab-sandbox:0.1.1
+  image: ghcr.io/antodoms/homelab-sandbox:0.2.0
   fetcherURL: http://sandbox-fetcher.sandbox.svc.cluster.local:8080
   searxngURL: http://searxng.sandbox.svc.cluster.local:8080
+  # GitHub tools (docs/homelab-chat-github.md): github_read works as soon as
+  # this is on; github_pull_request needs the GitHub App from SOPS
+  # (librechat.github.appId / installationId / privateKey).
+  github:
+    enable: true
+    repo: antodoms/homelab
+    # Asked to review every pull request the chat opens.
+    reviewer: antodoms
   limits:
     # Per run of the model's code. One run at a time.
     memoryMB: 2048

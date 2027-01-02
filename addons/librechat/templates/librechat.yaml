@@ -58,6 +58,12 @@ spec:
               value: {{ .Values.sandbox.fetcherURL | quote }}
             - name: SANDBOX_SEARXNG_URL
               value: {{ .Values.sandbox.searxngURL | quote }}
+            {{- if .Values.sandbox.github.enable }}
+            - name: SANDBOX_GITHUB_URL
+              value: http://127.0.0.1:8002
+            - name: SANDBOX_GITHUB_REPO
+              value: {{ .Values.sandbox.github.repo | quote }}
+            {{- end }}
             - name: SANDBOX_PUBLIC_URL
               value: "https://{{ .Values.librechat.hostname }}/sandbox-files"
             - name: SANDBOX_MEMORY_MB
@@ -106,6 +112,57 @@ spec:
               mountPath: /work
             - name: sandbox-tmp
               mountPath: /tmp
+        {{- if .Values.sandbox.github.enable }}
+        # Reads the homelab repo and opens pull requests as a GitHub App, for
+        # tool calls approved in the chat (docs/homelab-chat-github.md). On
+        # 127.0.0.1 only; the App's key is mounted here and nowhere else, so
+        # the model's code (in the sandbox container, no sockets) can't get it.
+        - name: github
+          image: {{ .Values.sandbox.image }}
+          restartPolicy: Always
+          command: ["python3", "/app/github_server.py"]
+          env:
+            - name: GITHUB_REPO
+              value: {{ .Values.sandbox.github.repo | quote }}
+            - name: GITHUB_REVIEWER
+              value: {{ .Values.sandbox.github.reviewer | quote }}
+            - name: GITHUB_APP_KEY_FILE
+              value: /github-app/private-key.pem
+            - name: GITHUB_APP_ID
+              valueFrom:
+                secretKeyRef:
+                  name: librechat-github
+                  key: appId
+                  optional: true
+            - name: GITHUB_APP_INSTALLATION_ID
+              valueFrom:
+                secretKeyRef:
+                  name: librechat-github
+                  key: installationId
+                  optional: true
+          startupProbe:
+            exec:
+              command: ["python3", "-c", "import urllib.request as u; u.build_opener(u.ProxyHandler({})).open('http://127.0.0.1:8002/healthz', timeout=3)"]
+            periodSeconds: 2
+            failureThreshold: 30
+          resources:
+            requests:
+              cpu: 5m
+              memory: 48Mi
+            limits:
+              memory: 192Mi
+          securityContext:
+            runAsUser: 10002
+            runAsGroup: 10002
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: github-app
+              mountPath: /github-app
+              readOnly: true
+        {{- end }}
       {{- end }}
       containers:
         - name: librechat
@@ -169,6 +226,19 @@ spec:
           emptyDir:
             medium: Memory
             sizeLimit: 64Mi
+        {{- if .Values.sandbox.github.enable }}
+        # Only the key, mounted in the github container alone. Files get the
+        # pod's fsGroup, so 0440 lets that container (uid 10002, in the
+        # fsGroup) read it.
+        - name: github-app
+          secret:
+            secretName: librechat-github
+            optional: true
+            defaultMode: 0440
+            items:
+              - key: privateKey
+                path: private-key.pem
+        {{- end }}
         {{- end }}
 ---
 apiVersion: v1

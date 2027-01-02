@@ -15,7 +15,7 @@ RUN apt-get update \
       imagemagick ffmpeg poppler-utils qpdf libimage-exiftool-perl \
       tesseract-ocr tesseract-ocr-eng pandoc \
       fonts-dejavu-core fonts-liberation fonts-noto-core fonts-noto-color-emoji \
-      iptables \
+      iptables openssl \
  && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt /tmp/requirements.txt
