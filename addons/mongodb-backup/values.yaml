@@ -1,0 +1,60 @@
+# Nightly backups of the three MongoDB databases to the NAS. The live data
+# stays on the servers' own disks (Mayastor); the NAS only holds the dumps.
+# See docs/mongodb-backup.md (restore steps there too).
+#
+# Values from config/secrets/homelab.enc.yaml (SOPS), merged on top of this
+# file by helm-secrets, the same keys the apps themselves use:
+#   librechat.secrets.mongoPassword     LibreChat's Mongo root user "librechat"
+#   unifi.secrets.mongoRootPassword     UniFi's Mongo root user "root"
+# MediaFusion's Mongo has no login. The NAS address comes from the ArgoCD
+# Application (nfs.server, the bootstrap NfsServerIp), never from Git.
+
+# mongodump from the same tools as LibreChat's Mongo; it also reads the older
+# UniFi (7.0) and MediaFusion (4.4) servers.
+image: mongo:8.0.40
+
+# Where the dumps go: <nfs.path>/mongodb/<name>/<name>-YYYYMMDD-HHMM.archive.gz
+nfs:
+  server: ""            # set by chart/templates/mongodb-backup.yaml
+  path: /volume1/k8s-backups
+
+# The NAS maps NFS users by number. 1002:1000 is the user the media apps
+# already write to the NAS as (media-server-operator general.puid/pgid).
+runAsUser: 1002
+runAsGroup: 1000
+
+# Daily dumps older than this are deleted after a good new one is written.
+keepDays: 14
+timeZone: Australia/Melbourne
+
+targets:
+  librechat:
+    enabled: true
+    schedule: "30 2 * * *"
+    host: librechat-mongodb.librechat.svc.cluster.local:27017
+    user: librechat
+  unifi:
+    enabled: true
+    schedule: "40 2 * * *"
+    host: unifi-mongodb.unifi.svc.cluster.local:27017
+    user: root
+  mediafusion:
+    enabled: true
+    schedule: "50 2 * * *"
+    host: mediafusion-mongodb-svc.media-server-operator.svc.cluster.local:27017
+    user: ""            # no login
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    memory: 512Mi
+
+# Filled by helm-secrets from the SOPS file (see the top of this file).
+librechat:
+  secrets:
+    mongoPassword: ""
+unifi:
+  secrets:
+    mongoRootPassword: ""

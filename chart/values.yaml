@@ -186,3 +186,10 @@ reloader:
 unifi:
   enable: true
   createNamespace: true
+
+# Nightly dumps of LibreChat's, UniFi's and MediaFusion's MongoDB to the NAS
+# (NFS). Needs the NAS folder first: see docs/mongodb-backup.md
+mongodbBackup:
+  enable: true
+  createNamespace: true
+  nfsPath: /volume1/k8s-backups

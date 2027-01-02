@@ -1,0 +1,6 @@
+apiVersion: v2
+name: mongodb-backup
+description: Nightly mongodump of the cluster's MongoDB databases (LibreChat, UniFi, MediaFusion) to the NAS over NFS
+type: application
+version: 0.1.0
+appVersion: "8.0.40"
