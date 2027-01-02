@@ -195,13 +195,6 @@ cloudflared:
   enable: true
   createNamespace: true
 
-# KubeVirt + CDI: real VMs inside the cluster (first one: WordPress, moved
-# from VM 104). Runbook: docs/kubevirt.md
-kubevirt:
-  enable: true
-cdi:
-  enable: true
-
 # Nightly dumps of LibreChat's, UniFi's and MediaFusion's MongoDB to the NAS
 # (NFS). Needs the NAS folder first: see docs/mongodb-backup.md
 mongodbBackup:
