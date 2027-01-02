@@ -71,14 +71,25 @@ ms() { # method path [json body]
   fi
 }
 
-CORDONED_NODE=""
-cordon_ms_node() { ms PUT "/nodes/$1/cordon/$CORDON_LABEL" >/dev/null || die "could not cordon Mayastor node $1"; CORDONED_NODE="$1"; }
-uncordon_ms_node() { ms DELETE "/nodes/$1/cordon/$CORDON_LABEL" >/dev/null || die "could not uncordon Mayastor node $1 (run: kubectl mayastor uncordon node $1 $CORDON_LABEL)"; CORDONED_NODE=""; }
-uncordon_ms_node_quiet() {
-  [ -n "$CORDONED_NODE" ] || return 0
-  curl -sf -X DELETE "$MS_API/nodes/$CORDONED_NODE/cordon/$CORDON_LABEL" >/dev/null 2>&1 \
-    || printf 'Mayastor node %s may still be cordoned: kubectl mayastor uncordon node %s %s\n' "$CORDONED_NODE" "$CORDONED_NODE" "$CORDON_LABEL" >&2
+CORDONED_NODES=""
+cordon_ms_node() {
+  ms PUT "/nodes/$1/cordon/$CORDON_LABEL" >/dev/null || die "could not cordon Mayastor node $1"
+  CORDONED_NODES="$CORDONED_NODES $1"
 }
+uncordon_ms_node() {
+  ms DELETE "/nodes/$1/cordon/$CORDON_LABEL" >/dev/null || die "could not uncordon Mayastor node $1 (run: kubectl mayastor uncordon node $1 $CORDON_LABEL)"
+  CORDONED_NODES="$(printf '%s\n' $CORDONED_NODES | grep -vxF "$1" | tr '\n' ' ' || true)"
+}
+uncordon_ms_node_quiet() {
+  local n
+  for n in $CORDONED_NODES; do
+    curl -sf -X DELETE "$MS_API/nodes/$n/cordon/$CORDON_LABEL" >/dev/null 2>&1 \
+      || printf 'Mayastor node %s may still be cordoned: kubectl mayastor uncordon node %s %s\n' "$n" "$n" "$CORDON_LABEL" >&2
+  done
+}
+
+# Nodes that hold a copy of volume $1, one per line.
+copy_nodes() { volume_json "$1" | jq -r '[.state.replica_topology // {} | to_entries[] | .value.node] | unique[]'; }
 
 volume_json() { ms GET "/volumes/$1"; }
 replicas_on_pool() { ms GET "/replicas" | jq --arg p "$1" '[.[] | select(.pool == $p)] | length'; }
@@ -191,14 +202,36 @@ cmd_move() {
     while [ "$(volume_json "$u" | jq --arg p "$old" '[.state.replica_topology // {} | to_entries[] | select(.value.pool == $p)] | length')" -gt 0 ]; do
       tries=$((tries+1)); [ "$tries" -le 3 ] || die "volume ${u:0:8}: its copy on $old was not removed after 3 tries"
       if [ "$nrep" -lt "$total" ]; then
-        # A node without a copy exists: add a copy there first, then remove
-        # the one on $node. The volume never drops below $nrep copies.
-        info "adding a copy on another node, then removing the one on $node"
+        # Fewer copies than nodes (for example a 2-copy volume on
+        # worker-02 and worker-06). Keep the copies on the same nodes and
+        # never go below $nrep: add a spare copy on a node without one,
+        # remove the copy on $node, add it back on $new, then drop the spare.
+        local before spare others o
+        before="$(copy_nodes "$u")"
+        info "copies on: $(echo $before); adding a spare copy first"
         set_replicas "$u" $((nrep+1))
         wait_volume_online "$u"
+        spare="$(copy_nodes "$u" | grep -vxF "$before" | head -1)"
+        [ -n "$spare" ] || die "volume ${u:0:8}: could not tell where the spare copy went"
+        info "spare copy on $spare; removing the copy on $node"
         cordon_ms_node "$node"
         set_replicas "$u" "$nrep"
         uncordon_ms_node "$node"
+        # Only $node may take the next copy: cordon every other node without one.
+        others="$(storage_nodes | grep -vxF "$node" | grep -vxF "$(copy_nodes "$u")" || true)"
+        for o in $others; do cordon_ms_node "$o"; done
+        info "adding the copy back on $new"
+        set_replicas "$u" $((nrep+1))
+        for o in $others; do uncordon_ms_node "$o"; done
+        wait_volume_online "$u"
+        if [ "$spare" != "$node" ] && ! echo "$before" | grep -qxF "$spare"; then
+          info "removing the spare copy on $spare"
+          cordon_ms_node "$spare"
+          set_replicas "$u" "$nrep"
+          uncordon_ms_node "$spare"
+        else
+          set_replicas "$u" "$nrep"
+        fi
       else
         # Every node has a copy: remove the one on $node (Mayastor removes
         # copies on cordoned nodes first), then add one back. The only node

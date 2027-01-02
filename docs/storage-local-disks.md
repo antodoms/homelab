@@ -27,15 +27,20 @@ Nothing here stops a node. Volumes stay online the whole time.
     copy, so the new one can only go to that node's new local pool. The
     volume runs on 2 copies until the rebuild finishes; the script waits
     before the next volume.
-  - 1 or 2-copy volumes: adds a copy on a node that doesn't have one first,
-    then removes the one on that node, so they never drop below their count.
+  - 1 or 2-copy volumes (for example the critical apps' volumes on
+    worker-02 and worker-06): add a spare copy on a node without one, remove
+    the copy on that node, add it back on its new local pool (the other
+    nodes are cordoned for that moment so it can only land there), then drop
+    the spare. The copies end up on the same nodes as before and never fall
+    below the volume's count.
   - Volumes no pod is using (no target) are skipped and listed, because a new
     copy is only rebuilt while the volume is in use. Start their app (or
     delete the volume) and run the same command again.
   It is safe to stop with Ctrl-C and rerun: it continues with what is left.
   If it stops mid-volume, check `kubectl mayastor get volumes`: a volume
-  left at one copy fewer than its class can be set back with
-  `kubectl mayastor scale volume <uuid> <n>`.
+  left with one copy more or fewer than its class can be set back with
+  `kubectl mayastor scale volume <uuid> <n>`, and a node left cordoned with
+  `kubectl mayastor uncordon node <node> storage-move`.
 - `retireNasPools: true` (last PR) drops every `pool-on-<node>`. A pool that
   still holds a copy refuses to go, so this can't lose data.
 - `make storage-retire-nas` then detaches scsi1 and deletes the 500G NAS files.
@@ -47,8 +52,9 @@ consolidation scripts).
 ## Steps
 
 Status (2027-01-02): steps 1 to 3 are done, and hp-z-server-b's mirror is
-repaired (ONLINE, resilvered with 0 errors). Next is the rest of step 4
-(attach worker-06's disk, add it to `localPoolNodes`, move it), then step 5.
+repaired (ONLINE, resilvered with 0 errors). The PR adding talos-worker-06 to
+`localPoolNodes` is open: run `make storage-disks NODES=talos-worker-06`
+before merging it, then `make storage-move NODE=talos-worker-06`. Then step 5.
 
 1. **Attach the local disks** (hp-gpu and hp-z-server-a; live, no reboot):
 

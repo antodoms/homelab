@@ -71,11 +71,11 @@ openebs:
   # Moving Mayastor off the NAS (docs/storage-local-disks.md). The list of
   # storage nodes (workers) comes from Terraform; these are merged with it.
   # Nodes whose local scsi2 disk is attached and get pool-local-<hostname>.
-  # talos-worker-06 (hp-z-server-b): its mirror is repaired; add it here
-  # after `make storage-disks NODES=talos-worker-06`.
+  # Run `make storage-disks NODES=<node>` before adding a node here.
   localPoolNodes:
     - talos-worker-00
     - talos-worker-02
+    - talos-worker-06
   # Set to true once every volume has left the NAS pools (last step).
   retireNasPools: false
 
