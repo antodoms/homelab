@@ -1,0 +1,1133 @@
+{
+  "uid": "server-temperatures",
+  "title": "Servers: temperatures",
+  "tags": [
+    "proxmox",
+    "hardware",
+    "temperature"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": true,
+  "refresh": "1m",
+  "time": {
+    "from": "now-24h",
+    "to": "now"
+  },
+  "description": "CPU, GPU, memory, chipset, disk temperatures, fans and power of the Proxmox servers. See docs/server-temperatures.md.",
+  "templating": {
+    "list": [
+      {
+        "name": "datasource",
+        "type": "datasource",
+        "query": "prometheus",
+        "label": "Data source",
+        "current": {}
+      },
+      {
+        "name": "host",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${datasource}"
+        },
+        "query": {
+          "query": "label_values(up{job=\"proxmox-node\"}, host)",
+          "refId": "host"
+        },
+        "definition": "label_values(up{job=\"proxmox-node\"}, host)",
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "text": "All",
+          "value": "$__all"
+        },
+        "refresh": 2,
+        "label": "Host"
+      }
+    ]
+  },
+  "annotations": {
+    "list": []
+  },
+  "panels": [
+    {
+      "type": "row",
+      "title": "Right now (hottest reading per server)",
+      "collapsed": false,
+      "panels": [],
+      "id": 1,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 1
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "CPU",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (host) ((node_hwmon_temp_celsius{job=\"proxmox-node\",host=~\"$host\"}) * on(job,instance,chip) group_left(chip_name) node_hwmon_chip_names{chip_name=~\"coretemp\"})",
+          "legendFormat": "{{host}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 75
+              },
+              {
+                "color": "red",
+                "value": 90
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "value_and_name"
+      },
+      "description": "Hottest CPU sensor (package or core) per Proxmox host, from the host kernel (coretemp).",
+      "id": 2,
+      "gridPos": {
+        "x": 0,
+        "y": 1,
+        "w": 6,
+        "h": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "GPU",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (instance) ((node_hwmon_temp_celsius{job=\"node-exporter\"}) * on(job,instance,chip) group_left(chip_name) node_hwmon_chip_names{chip_name=~\"amdgpu|radeon|nouveau\"}) or max by (host) ((node_hwmon_temp_celsius{job=\"proxmox-node\",host=~\"$host\"}) * on(job,instance,chip) group_left(chip_name) node_hwmon_chip_names{chip_name=~\"amdgpu|radeon|nouveau\"})",
+          "legendFormat": "{{instance}}{{host}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 75
+              },
+              {
+                "color": "red",
+                "value": 90
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "value_and_name"
+      },
+      "description": "RX 470 (passed through to talos-worker-02, read by the cluster node-exporter) and any GPU the host driver owns.",
+      "id": 3,
+      "gridPos": {
+        "x": 6,
+        "y": 1,
+        "w": 6,
+        "h": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Disks",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (host) (smartctl_device_temperature{job=\"proxmox-smartctl\",host=~\"$host\",temperature_type=\"current\"})",
+          "legendFormat": "{{host}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 75
+              },
+              {
+                "color": "red",
+                "value": 90
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "value_and_name"
+      },
+      "description": "Hottest disk per host (SMART).",
+      "id": 4,
+      "gridPos": {
+        "x": 12,
+        "y": 1,
+        "w": 6,
+        "h": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Inside the case (iLO)",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (host) (ipmi_temperature_celsius{job=\"proxmox-ipmi\",host=~\"$host\"})",
+          "legendFormat": "{{host}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 75
+              },
+              {
+                "color": "red",
+                "value": 90
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "background",
+        "graphMode": "area",
+        "textMode": "value_and_name"
+      },
+      "description": "Hottest iLO/IPMI sensor (hp-gpu only: the Z440s have no BMC).",
+      "id": 5,
+      "gridPos": {
+        "x": 18,
+        "y": 1,
+        "w": 6,
+        "h": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      }
+    },
+    {
+      "type": "row",
+      "title": "CPU",
+      "collapsed": false,
+      "panels": [],
+      "id": 6,
+      "gridPos": {
+        "x": 0,
+        "y": 6,
+        "w": 24,
+        "h": 1
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "CPU package",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "((((node_hwmon_temp_celsius{job=\"proxmox-node\",host=~\"$host\"}) * on(job,instance,chip) group_left(chip_name) node_hwmon_chip_names{chip_name=~\"coretemp\"}) * on(job,instance,chip,sensor) group_left(label) node_hwmon_sensor_label) or on(job,instance,chip,sensor) ((node_hwmon_temp_celsius{job=\"proxmox-node\",host=~\"$host\"}) * on(job,instance,chip) group_left(chip_name) node_hwmon_chip_names{chip_name=~\"coretemp\"})) and on(job,instance,chip,sensor) node_hwmon_sensor_label{label=~\"Package.*\"}",
+          "legendFormat": "{{host}} {{chip}} {{label}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "spanNulls": true,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 75
+              },
+              {
+                "color": "red",
+                "value": 90
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "description": "One line per CPU socket (hp-gpu has two). coretemp reports the package and each core.",
+      "id": 7,
+      "gridPos": {
+        "x": 0,
+        "y": 7,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Hottest core per CPU",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (host, chip) (((((node_hwmon_temp_celsius{job=\"proxmox-node\",host=~\"$host\"}) * on(job,instance,chip) group_left(chip_name) node_hwmon_chip_names{chip_name=~\"coretemp\"}) * on(job,instance,chip,sensor) group_left(label) node_hwmon_sensor_label) or on(job,instance,chip,sensor) ((node_hwmon_temp_celsius{job=\"proxmox-node\",host=~\"$host\"}) * on(job,instance,chip) group_left(chip_name) node_hwmon_chip_names{chip_name=~\"coretemp\"})) and on(job,instance,chip,sensor) node_hwmon_sensor_label{label=~\"Core.*\"})",
+          "legendFormat": "{{host}} {{chip}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "spanNulls": true,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 75
+              },
+              {
+                "color": "red",
+                "value": 90
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 8,
+      "gridPos": {
+        "x": 12,
+        "y": 7,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      }
+    },
+    {
+      "type": "row",
+      "title": "GPU",
+      "collapsed": false,
+      "panels": [],
+      "id": 9,
+      "gridPos": {
+        "x": 0,
+        "y": 15,
+        "w": 24,
+        "h": 1
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "GPU temperature",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "((((node_hwmon_temp_celsius{job=\"node-exporter\"}) * on(job,instance,chip) group_left(chip_name) node_hwmon_chip_names{chip_name=~\"amdgpu|radeon|nouveau\"}) * on(job,instance,chip,sensor) group_left(label) node_hwmon_sensor_label) or on(job,instance,chip,sensor) ((node_hwmon_temp_celsius{job=\"node-exporter\"}) * on(job,instance,chip) group_left(chip_name) node_hwmon_chip_names{chip_name=~\"amdgpu|radeon|nouveau\"}))",
+          "legendFormat": "{{instance}} {{label}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "((((node_hwmon_temp_celsius{job=\"proxmox-node\",host=~\"$host\"}) * on(job,instance,chip) group_left(chip_name) node_hwmon_chip_names{chip_name=~\"amdgpu|radeon|nouveau\"}) * on(job,instance,chip,sensor) group_left(label) node_hwmon_sensor_label) or on(job,instance,chip,sensor) ((node_hwmon_temp_celsius{job=\"proxmox-node\",host=~\"$host\"}) * on(job,instance,chip) group_left(chip_name) node_hwmon_chip_names{chip_name=~\"amdgpu|radeon|nouveau\"}))",
+          "legendFormat": "{{host}} {{label}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "spanNulls": true,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 75
+              },
+              {
+                "color": "red",
+                "value": 90
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "description": "amdgpu gives edge (and on newer cards junction/mem). A card passed through to a VM is read inside that VM, so the RX 470 shows under talos-worker-02.",
+      "id": 10,
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "GPU power and fan",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(node_hwmon_power_average_watt{job=\"node-exporter\"}) * on(job,instance,chip) group_left(chip_name) node_hwmon_chip_names{chip_name=~\"amdgpu|radeon|nouveau\"}",
+          "legendFormat": "{{instance}} power (W)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "(node_hwmon_fan_rpm{job=\"node-exporter\"}) * on(job,instance,chip) group_left(chip_name) node_hwmon_chip_names{chip_name=~\"amdgpu|radeon|nouveau\"}",
+          "legendFormat": "{{instance}} fan (rpm)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "spanNulls": true
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 11,
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      }
+    },
+    {
+      "type": "row",
+      "title": "Memory, chipset and board",
+      "collapsed": false,
+      "panels": [],
+      "id": 12,
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 24,
+        "h": 1
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Memory (DIMM) temperature",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "ipmi_temperature_celsius{job=\"proxmox-ipmi\",host=~\"$host\",name=~\"(?i).*(dimm|memory|mem ).*\"}",
+          "legendFormat": "{{host}} {{name}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "((((node_hwmon_temp_celsius{job=\"proxmox-node\",host=~\"$host\"}) * on(job,instance,chip) group_left(chip_name) node_hwmon_chip_names{chip_name=~\"jc42\"}) * on(job,instance,chip,sensor) group_left(label) node_hwmon_sensor_label) or on(job,instance,chip,sensor) ((node_hwmon_temp_celsius{job=\"proxmox-node\",host=~\"$host\"}) * on(job,instance,chip) group_left(chip_name) node_hwmon_chip_names{chip_name=~\"jc42\"}))",
+          "legendFormat": "{{host}} {{chip}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "spanNulls": true,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 75
+              },
+              {
+                "color": "red",
+                "value": 90
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "description": "hp-gpu: from iLO. Z440s: only if the kernel finds DIMM sensors (jc42); see docs/server-temperatures.md.",
+      "id": 13,
+      "gridPos": {
+        "x": 0,
+        "y": 25,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Chipset, board and other host sensors",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "((((node_hwmon_temp_celsius{job=\"proxmox-node\",host=~\"$host\"}) * on(job,instance,chip) group_left(chip_name) node_hwmon_chip_names{chip_name=~\"pch_.*|acpitz|.*k10temp.*|nct.*|it8.*|w83.*\"}) * on(job,instance,chip,sensor) group_left(label) node_hwmon_sensor_label) or on(job,instance,chip,sensor) ((node_hwmon_temp_celsius{job=\"proxmox-node\",host=~\"$host\"}) * on(job,instance,chip) group_left(chip_name) node_hwmon_chip_names{chip_name=~\"pch_.*|acpitz|.*k10temp.*|nct.*|it8.*|w83.*\"}))",
+          "legendFormat": "{{host}} {{chip_name}} {{label}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "ipmi_temperature_celsius{job=\"proxmox-ipmi\",host=~\"$host\",name!~\"(?i).*(dimm|memory|mem |cpu|proc).*\"}",
+          "legendFormat": "{{host}} {{name}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "spanNulls": true,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 75
+              },
+              {
+                "color": "red",
+                "value": 90
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "description": "PCH/ACPI sensors from the host kernel, plus iLO sensors (inlet ambient, chipset, VR, PSU, HD controller...) on hp-gpu.",
+      "id": 14,
+      "gridPos": {
+        "x": 12,
+        "y": 25,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      }
+    },
+    {
+      "type": "row",
+      "title": "Disks",
+      "collapsed": false,
+      "panels": [],
+      "id": 15,
+      "gridPos": {
+        "x": 0,
+        "y": 33,
+        "w": 24,
+        "h": 1
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Disk temperature",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "smartctl_device_temperature{job=\"proxmox-smartctl\",host=~\"$host\",temperature_type=\"current\"}",
+          "legendFormat": "{{host}} {{device}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "spanNulls": true,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 75
+              },
+              {
+                "color": "red",
+                "value": 90
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 16,
+      "gridPos": {
+        "x": 0,
+        "y": 34,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "NVMe controller sensors",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "((((node_hwmon_temp_celsius{job=\"proxmox-node\",host=~\"$host\"}) * on(job,instance,chip) group_left(chip_name) node_hwmon_chip_names{chip_name=~\"nvme\"}) * on(job,instance,chip,sensor) group_left(label) node_hwmon_sensor_label) or on(job,instance,chip,sensor) ((node_hwmon_temp_celsius{job=\"proxmox-node\",host=~\"$host\"}) * on(job,instance,chip) group_left(chip_name) node_hwmon_chip_names{chip_name=~\"nvme\"}))",
+          "legendFormat": "{{host}} {{chip}} {{label}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "spanNulls": true,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 75
+              },
+              {
+                "color": "red",
+                "value": 90
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "description": "NVMe drives expose a composite and sometimes extra sensors via hwmon.",
+      "id": 17,
+      "gridPos": {
+        "x": 12,
+        "y": 34,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      }
+    },
+    {
+      "type": "row",
+      "title": "Fans and power",
+      "collapsed": false,
+      "panels": [],
+      "id": 18,
+      "gridPos": {
+        "x": 0,
+        "y": 42,
+        "w": 24,
+        "h": 1
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Fans",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "ipmi_fan_speed_rpm{job=\"proxmox-ipmi\",host=~\"$host\"} or ipmi_sensor_value{job=\"proxmox-ipmi\",host=~\"$host\",type=\"Fan\"}",
+          "legendFormat": "{{host}} {{name}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "node_hwmon_fan_rpm{job=\"proxmox-node\",host=~\"$host\"}",
+          "legendFormat": "{{host}} {{chip}} fan{{sensor}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "spanNulls": true
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "description": "hp-gpu (iLO 4) reports fans in percent, not rpm. Z440 fans are only shown if the host kernel has a driver for them.",
+      "id": 19,
+      "gridPos": {
+        "x": 0,
+        "y": 43,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Server power draw",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "ipmi_dcmi_power_consumption_watts{job=\"proxmox-ipmi\",host=~\"$host\"}",
+          "legendFormat": "{{host}} total",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "ipmi_power_watts{job=\"proxmox-ipmi\",host=~\"$host\"}",
+          "legendFormat": "{{host}} {{name}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "watt",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "spanNulls": true
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 20,
+      "gridPos": {
+        "x": 12,
+        "y": 43,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      }
+    }
+  ]
+}

@@ -289,6 +289,7 @@ repo is public, so no server IPs go in Git.
 | [talos-consolidation.md](docs/talos-consolidation.md) | How the cluster went from 9 VMs to 3 |
 | [storage-local-disks.md](docs/storage-local-disks.md) | Moving Mayastor off the NAS |
 | [proxmox-disk-monitoring.md](docs/proxmox-disk-monitoring.md) | ZFS and disk alerts from the Proxmox hosts |
+| [server-temperatures.md](docs/server-temperatures.md) | CPU, GPU, memory and disk temperatures, fans and power per server |
 | [hardware.md](docs/hardware.md) | Servers, RAM, disks, free slots |
 | [llama-cpp-gpu.md](docs/llama-cpp-gpu.md) | GPU passthrough and llama.cpp |
 | [librechat.md](docs/librechat.md) | LibreChat setup and SOPS keys |

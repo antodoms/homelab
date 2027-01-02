@@ -12,6 +12,9 @@ runs two small exporters that the in-cluster Prometheus scrapes over the LAN:
 Both are upstream Prometheus / prometheus-community binaries, pinned by
 version and SHA-256, run by systemd.
 
+Temperatures (CPU, GPU, memory, board), fans and power, including the
+`ipmi_exporter` on hp-gpu: docs/server-temperatures.md.
+
 What you get:
 
 - **Grafana dashboard** "Proxmox hosts: disks & ZFS": pool state now and over
