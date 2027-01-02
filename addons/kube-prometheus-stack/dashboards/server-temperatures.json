@@ -756,7 +756,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "((((node_hwmon_temp_celsius{job=\"proxmox-node\",host=~\"$host\"}) * on(job,instance,chip) group_left(chip_name) node_hwmon_chip_names{chip_name=~\"pch_.*|acpitz|.*k10temp.*|nct.*|it8.*|w83.*\"}) * on(job,instance,chip,sensor) group_left(label) node_hwmon_sensor_label) or on(job,instance,chip,sensor) ((node_hwmon_temp_celsius{job=\"proxmox-node\",host=~\"$host\"}) * on(job,instance,chip) group_left(chip_name) node_hwmon_chip_names{chip_name=~\"pch_.*|acpitz|.*k10temp.*|nct.*|it8.*|w83.*\"}))",
+          "expr": "((((node_hwmon_temp_celsius{job=\"proxmox-node\",host=~\"$host\"}) * on(job,instance,chip) group_left(chip_name) node_hwmon_chip_names{chip_name=~\"hp|pch_.*|acpitz|.*k10temp.*|nct.*|it8.*|w83.*\"}) * on(job,instance,chip,sensor) group_left(label) node_hwmon_sensor_label) or on(job,instance,chip,sensor) ((node_hwmon_temp_celsius{job=\"proxmox-node\",host=~\"$host\"}) * on(job,instance,chip) group_left(chip_name) node_hwmon_chip_names{chip_name=~\"hp|pch_.*|acpitz|.*k10temp.*|nct.*|it8.*|w83.*\"}))",
           "legendFormat": "{{host}} {{chip_name}} {{label}}",
           "datasource": {
             "type": "prometheus",
@@ -818,7 +818,7 @@
           "sort": "desc"
         }
       },
-      "description": "PCH/ACPI sensors from the host kernel, plus iLO sensors (inlet ambient, chipset, VR, PSU, HD controller...) on hp-gpu.",
+      "description": "Z440s: HP WMI sensors (hp-wmi-sensors, chip \"hp\"). PCH/ACPI sensors from the host kernel, plus iLO sensors (inlet ambient, chipset, VR, PSU, HD controller...) on hp-gpu.",
       "id": 14,
       "gridPos": {
         "x": 12,
@@ -1056,7 +1056,7 @@
           "sort": "desc"
         }
       },
-      "description": "hp-gpu (iLO 4) reports fans in percent, not rpm. Z440 fans are only shown if the host kernel has a driver for them.",
+      "description": "hp-gpu (iLO 4) reports fans in percent, not rpm. Z440 fans come from HP WMI sensors (chip \"hp\").",
       "id": 19,
       "gridPos": {
         "x": 0,
@@ -1090,6 +1090,15 @@
             "type": "prometheus",
             "uid": "${datasource}"
           }
+        },
+        {
+          "refId": "C",
+          "expr": "(node_hwmon_power_average_watt{job=\"proxmox-node\",host=~\"$host\"}) * on(job,instance,chip) group_left(chip_name) node_hwmon_chip_names{chip_name=~\"power_meter\"}",
+          "legendFormat": "{{host}} ACPI power meter",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
         }
       ],
       "fieldConfig": {
@@ -1117,6 +1126,7 @@
           "sort": "desc"
         }
       },
+      "description": "hp-gpu: iLO (DCMI/PSU) and the ACPI power meter. The Z440s have no power sensor.",
       "id": 20,
       "gridPos": {
         "x": 12,

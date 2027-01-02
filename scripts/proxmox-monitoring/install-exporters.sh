@@ -121,7 +121,15 @@ echo "  hwmon:   $(cat /sys/class/hwmon/hwmon*/name 2>/dev/null | sort | uniq -c
 # the ipmi_si + ipmi_devintf modules. Nothing is sent over the network to the
 # BMC and no BMC password is needed.
 if dmidecode -t 38 2>/dev/null | grep -q 'IPMI Device Information'; then
-  command -v ipmimonitoring >/dev/null || { apt-get update -qq && apt-get install -y -qq freeipmi-tools; }
+  # apt-get update can fail on an unreachable repo (e.g. pve-enterprise
+  # without a subscription, HTTP 401); the install can still work from the
+  # other repos, so don't let that stop it. Without FreeIPMI the exporter
+  # runs but reports no sensors, so fail loudly instead.
+  if ! command -v ipmimonitoring >/dev/null; then
+    apt-get update -qq || true
+    apt-get install -y -qq freeipmi-tools || true
+  fi
+  command -v ipmimonitoring >/dev/null || { echo "  ERROR:   freeipmi-tools not installed (apt problem above?)"; exit 1; }
   printf 'ipmi_si\nipmi_devintf\n' >/etc/modules-load.d/ipmi-exporter.conf
   modprobe ipmi_si 2>/dev/null || true; modprobe ipmi_devintf
   fetch "https://github.com/prometheus-community/ipmi_exporter/releases/download/v${IE_V}/ipmi_exporter-${IE_V}.linux-amd64.tar.gz" "$IE_SHA" ie.tgz
@@ -152,8 +160,13 @@ UNIT
   systemctl enable --now ipmi_exporter >/dev/null
   systemctl restart ipmi_exporter
   sleep 5
-  t=$(curl -fsS localhost:9290/metrics | grep -c '^ipmi_temperature_celsius{' || true)
+  m=$(curl -fsS localhost:9290/metrics || true)
+  t=$(grep -c '^ipmi_temperature_celsius{' <<<"$m" || true)
   echo "  ipmi:    ipmi_exporter up, ${t} temperature sensors from the BMC"
+  if [ "${t:-0}" = 0 ]; then
+    echo "  ipmi collector status (1 = ok):"; grep -E '^ipmi_up' <<<"$m" | sed 's/^/    /'
+    journalctl -u ipmi_exporter -n 10 --no-pager | sed 's/^/    /'
+  fi
 else
   echo "  ipmi:    no BMC on this host, ipmi_exporter not installed"
 fi
