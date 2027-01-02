@@ -142,8 +142,19 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "max by (instance) ((node_hwmon_temp_celsius{job=\"node-exporter\"}) * on(job,instance,chip) group_left(chip_name) node_hwmon_chip_names{chip_name=~\"amdgpu|radeon|nouveau\"}) or max by (host) ((node_hwmon_temp_celsius{job=\"proxmox-node\",host=~\"$host\"}) * on(job,instance,chip) group_left(chip_name) node_hwmon_chip_names{chip_name=~\"amdgpu|radeon|nouveau\"})",
-          "legendFormat": "{{instance}}{{host}}",
+          "expr": "max by (instance) ((node_hwmon_temp_celsius{job=\"node-exporter\"}) * on(job,instance,chip) group_left(chip_name) node_hwmon_chip_names{chip_name=~\"amdgpu|radeon|nouveau\"})",
+          "legendFormat": "RX 470 (hp-z-server-a)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "B",
+          "expr": "max by (host, chip_name) ((node_hwmon_temp_celsius{job=\"proxmox-node\",host=~\"$host\"}) * on(job,instance,chip) group_left(chip_name) node_hwmon_chip_names{chip_name=~\"amdgpu|radeon|nouveau\"})",
+          "legendFormat": "{{host}} {{chip_name}}",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -189,7 +200,7 @@
         "graphMode": "area",
         "textMode": "value_and_name"
       },
-      "description": "RX 470 (passed through to talos-worker-02, read by the cluster node-exporter) and any GPU the host driver owns.",
+      "description": "RX 470 (passed through to talos-worker-02, read by the cluster node-exporter) and any GPU the host driver owns (z-b: Quadro 400 via nouveau).",
       "id": 3,
       "gridPos": {
         "x": 6,
@@ -518,7 +529,7 @@
         {
           "refId": "A",
           "expr": "((((node_hwmon_temp_celsius{job=\"node-exporter\"}) * on(job,instance,chip) group_left(chip_name) node_hwmon_chip_names{chip_name=~\"amdgpu|radeon|nouveau\"}) * on(job,instance,chip,sensor) group_left(label) node_hwmon_sensor_label) or on(job,instance,chip,sensor) ((node_hwmon_temp_celsius{job=\"node-exporter\"}) * on(job,instance,chip) group_left(chip_name) node_hwmon_chip_names{chip_name=~\"amdgpu|radeon|nouveau\"}))",
-          "legendFormat": "{{instance}} {{label}}",
+          "legendFormat": "RX 470 (hp-z-server-a) {{label}}",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -527,7 +538,7 @@
         {
           "refId": "B",
           "expr": "((((node_hwmon_temp_celsius{job=\"proxmox-node\",host=~\"$host\"}) * on(job,instance,chip) group_left(chip_name) node_hwmon_chip_names{chip_name=~\"amdgpu|radeon|nouveau\"}) * on(job,instance,chip,sensor) group_left(label) node_hwmon_sensor_label) or on(job,instance,chip,sensor) ((node_hwmon_temp_celsius{job=\"proxmox-node\",host=~\"$host\"}) * on(job,instance,chip) group_left(chip_name) node_hwmon_chip_names{chip_name=~\"amdgpu|radeon|nouveau\"}))",
-          "legendFormat": "{{host}} {{label}}",
+          "legendFormat": "{{host}} {{chip_name}} {{label}}",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -594,12 +605,12 @@
     },
     {
       "type": "timeseries",
-      "title": "GPU power and fan",
+      "title": "GPU power",
       "targets": [
         {
           "refId": "A",
-          "expr": "(node_hwmon_power_average_watt{job=\"node-exporter\"}) * on(job,instance,chip) group_left(chip_name) node_hwmon_chip_names{chip_name=~\"amdgpu|radeon|nouveau\"}",
-          "legendFormat": "{{instance}} power (W)",
+          "expr": "(node_hwmon_power_watt{job=\"node-exporter\"} or node_hwmon_power_average_watt{job=\"node-exporter\"}) * on(job,instance,chip) group_left(chip_name) node_hwmon_chip_names{chip_name=~\"amdgpu|radeon|nouveau\"}",
+          "legendFormat": "RX 470 (hp-z-server-a)",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -607,8 +618,8 @@
         },
         {
           "refId": "B",
-          "expr": "(node_hwmon_fan_rpm{job=\"node-exporter\"}) * on(job,instance,chip) group_left(chip_name) node_hwmon_chip_names{chip_name=~\"amdgpu|radeon|nouveau\"}",
-          "legendFormat": "{{instance}} fan (rpm)",
+          "expr": "(node_hwmon_power_watt{job=\"proxmox-node\",host=~\"$host\"} or node_hwmon_power_average_watt{job=\"proxmox-node\",host=~\"$host\"}) * on(job,instance,chip) group_left(chip_name) node_hwmon_chip_names{chip_name=~\"amdgpu|radeon|nouveau\"}",
+          "legendFormat": "{{host}} {{chip_name}}",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -617,7 +628,7 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
+          "unit": "watt",
           "custom": {
             "lineWidth": 1,
             "fillOpacity": 5,
@@ -640,6 +651,7 @@
           "sort": "desc"
         }
       },
+      "description": "amdgpu reports power1_input (node_hwmon_power_watt). The RX 470 reports no fan speed (fan control is left to the card).",
       "id": 11,
       "gridPos": {
         "x": 12,
@@ -1010,21 +1022,12 @@
     },
     {
       "type": "timeseries",
-      "title": "Fans",
+      "title": "Fans, hp-gpu (iLO duty cycle)",
       "targets": [
         {
           "refId": "A",
-          "expr": "ipmi_fan_speed_rpm{job=\"proxmox-ipmi\",host=~\"$host\"} or ipmi_sensor_value{job=\"proxmox-ipmi\",host=~\"$host\",type=\"Fan\"}",
+          "expr": "ipmi_fan_speed_ratio{job=\"proxmox-ipmi\",host=~\"$host\"}",
           "legendFormat": "{{host}} {{name}}",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "${datasource}"
-          }
-        },
-        {
-          "refId": "B",
-          "expr": "node_hwmon_fan_rpm{job=\"proxmox-node\",host=~\"$host\"}",
-          "legendFormat": "{{host}} {{chip}} fan{{sensor}}",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -1033,7 +1036,7 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
+          "unit": "percentunit",
           "custom": {
             "lineWidth": 1,
             "fillOpacity": 5,
@@ -1056,12 +1059,73 @@
           "sort": "desc"
         }
       },
-      "description": "hp-gpu (iLO 4) reports fans in percent, not rpm. Z440 fans come from HP WMI sensors (chip \"hp\").",
+      "description": "iLO 4 reports fan duty cycle (0-100%), not rpm.",
       "id": 19,
       "gridPos": {
         "x": 0,
         "y": 43,
-        "w": 12,
+        "w": 8,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Fans (rpm)",
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(node_hwmon_fan_rpm{job=\"proxmox-node\",host=~\"$host\"}) * on(job,instance,chip) group_left(chip_name) node_hwmon_chip_names{chip_name!~\"(?:amdgpu|radeon|nouveau)\"}",
+          "legendFormat": "{{host}} {{chip_name}} fan{{sensor}}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        },
+        {
+          "refId": "B",
+          "expr": "(node_hwmon_fan_rpm{job=\"proxmox-node\",host=~\"$host\"}) * on(job,instance,chip) group_left(chip_name) node_hwmon_chip_names{chip_name=~\"amdgpu|radeon|nouveau\"}",
+          "legendFormat": "{{host}} GPU fan ({{chip_name}})",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "rpm",
+          "custom": {
+            "lineWidth": 1,
+            "fillOpacity": 5,
+            "spanNulls": true
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "description": "Host fans from hwmon (Z440s: HP WMI sensors, chip \"hp\", if they export any) and GPU fans the host driver owns (z-b: Quadro 400 via nouveau).",
+      "id": 20,
+      "gridPos": {
+        "x": 8,
+        "y": 43,
+        "w": 8,
         "h": 8
       },
       "datasource": {
@@ -1127,11 +1191,11 @@
         }
       },
       "description": "hp-gpu: iLO (DCMI/PSU) and the ACPI power meter. The Z440s have no power sensor.",
-      "id": 20,
+      "id": 21,
       "gridPos": {
-        "x": 12,
+        "x": 16,
         "y": 43,
-        "w": 12,
+        "w": 8,
         "h": 8
       },
       "datasource": {
