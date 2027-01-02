@@ -112,6 +112,14 @@ if [ "$code" != 200 ]; then
 fi
 echo "  disks:   ${n:-0} seen by smartctl_exporter"
 
+# HP business machines (the Z440s) report fans and board temperatures through
+# HP's sensor WMI object; the hp-wmi-sensors driver (read-only) turns them into
+# hwmon. Load it now and at every boot where the BIOS offers that object.
+if ls /sys/bus/wmi/devices/ 2>/dev/null | grep -qi '^8F1F6435-9F42-42C8-BADC-0E9424F20C9A'; then
+  echo hp-wmi-sensors >/etc/modules-load.d/hp-wmi-sensors.conf
+  modprobe hp-wmi-sensors || echo "  WARN:    hp-wmi-sensors did not load (see dmesg)"
+fi
+
 # Temperature sensors the host kernel already exposes (node_exporter's hwmon
 # collector reads these; nothing to install). Read-only: no i2c probing.
 echo "  hwmon:   $(cat /sys/class/hwmon/hwmon*/name 2>/dev/null | sort | uniq -c | awk '{printf "%s%s(x%s)", sep, $2, $1; sep=" "}')"

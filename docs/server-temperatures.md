@@ -71,8 +71,9 @@ ls /sys/bus/wmi/devices/ | grep -i 8F1F6435 || echo "BIOS has no HP sensor WMI o
 modprobe hp-wmi-sensors && grep -H . /sys/class/hwmon/*/name
 ```
 
-If `hp_wmi_sensors` appears, add `hp-wmi-sensors` to `/etc/modules`; the
-dashboard picks it up by itself. If not, the Z440 gives Linux no fan or board
+If `hp_wmi_sensors` appears, re-running `install-exporters.sh` makes it load at
+every boot (`/etc/modules-load.d/hp-wmi-sensors.conf`, only on hosts whose BIOS
+has the object); the dashboard picks it up by itself. If not, the Z440 gives Linux no fan or board
 readings (the CPU, GPU, disk and NVMe temperatures still work).
 
 ## Checking it works
