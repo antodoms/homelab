@@ -168,7 +168,7 @@ Sign-in to ArgoCD, Grafana, Wazuh and LibreChat goes through Zoho SSO.
 
 | Component | Version | Description |
 |-----------|---------|-------------|
-| Media Server Operator | - | Sonarr, Radarr, Prowlarr, SABnzbd, Transmission, MediaFusion, with Configarr ([config](docs/media-server-config.md)) |
+| Media Server Operator | - | Sonarr, Radarr, Prowlarr, SABnzbd, Transmission, MediaFusion, with Configarr ([config](docs/media-server-config.md)), Plex ([docs](docs/plex.md)) |
 | AdGuard | - | DNS-level ad blocking |
 | Homebridge | legacy-2026-12-22 (1.11) | HomeKit bridge with the node's network, UI at `homebridge.homelab.home` ([docs](docs/homebridge.md)) |
 | UniFi Network Application | 10.6.111 | Controller for the UniFi access points, with its own MongoDB ([docs](docs/unifi.md)) |
