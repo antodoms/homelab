@@ -146,18 +146,24 @@ documents:
         cpu: "2"
         memory: 2Gi
   vectordb:
-    image: pgvector/pgvector:0.8.1-pg17-trixie
+    # CloudNativePG cluster (templates/documents.yaml): a primary and one
+    # standby on different nodes, both off hp-gpu.
+    instances: 2
+    # CNPG's standard image (PostgreSQL 17 + pgvector), pinned by digest.
+    image: ghcr.io/cloudnative-pg/postgresql:17.12-standard-trixie@sha256:7952707d4da68ed4ae7d2cc4e2d6f773536aac128409c09f55f4a1108b084ba1
+    sharedBuffers: 128MB
     storage:
-      # The original files stay on librechat-uploads; this holds their
-      # pieces and embeddings, so 3 copies like the chat history.
-      storageClassName: mayastor-sc
+      # Per instance. Postgres already keeps a second copy on the standby,
+      # so 2 Mayastor copies each (4 in all) instead of 3. Can grow, not
+      # shrink.
+      storageClassName: mayastor-sc-2repl
       size: 5Gi
     resources:
       requests:
         cpu: 20m
-        memory: 128Mi
+        memory: 256Mi
       limits:
-        memory: 512Mi
+        memory: 768Mi
 
 # Code sandbox: a sidecar MCP server (images/homelab-sandbox) that lets the
 # model run its own Python/bash, offline, on the chat's files, and reach

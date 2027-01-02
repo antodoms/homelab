@@ -33,6 +33,10 @@ etcd member, the third copy of every volume, and everything that can wait.
 | Security | Wazuh manager, indexer, dashboard (`wazuh`), Falcosidekick (`falco`) | `addons/wazuh/values.yaml`, `addons/falco/values.yaml` |
 | Remote help | claude-agent (`claude-agent`), for cluster questions while away | `addons/claude-agent/values.yaml` |
 
+Kept off hp-gpu too, though not critical: LibreChat's vector database (a
+CloudNativePG primary and standby, one on each Z440, `addons/librechat`).
+Its pods have volumes, so the descheduler never moves them.
+
 Not critical, free to use hp-gpu: media apps, LibreChat and its sandbox,
 HolmesGPT, CloudNativePG and OpenTelemetry operators, VPA, metrics-server,
 Reloader, the descheduler, argocd-image-updater, trust-manager.
