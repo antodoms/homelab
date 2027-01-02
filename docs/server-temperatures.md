@@ -7,9 +7,9 @@ Grafana dashboard **"Servers: temperatures"** shows, per Proxmox server:
 | CPU package + each core | yes (2 sockets) | yes | host `node_exporter`, hwmon `coretemp` |
 | GPU | - | RX 470 (z-a) via talos-worker-02: temperature and power, no fan speed; z-b's Quadro 400 only if the host driver (nouveau) is loaded | cluster node-exporter / host hwmon |
 | Memory (DIMMs) | yes, per DIMM group | only if the kernel finds DIMM sensors (`jc42`), usually not | iLO via `ipmi_exporter` / hwmon |
-| Chipset, inlet air, VRs, PSUs, controllers | yes | board sensors via HP WMI (`hp` chip) | iLO / hwmon |
+| Chipset, inlet air, VRs, PSUs, controllers | yes | no (see below) | iLO / hwmon |
 | Disks and NVMe | yes | yes | `smartctl_exporter`, hwmon `nvme` |
-| Fans | yes (iLO duty cycle %, `ipmi_fan_speed_ratio`) | yes, via HP WMI (`hp-wmi-sensors`) | iLO / hwmon |
+| Fans | yes (iLO duty cycle %, `ipmi_fan_speed_ratio`) | no (see below) | iLO / hwmon |
 | Power draw | yes | no | iLO (DCMI), ACPI power meter |
 
 Why from the hosts: Talos runs in VMs, and a VM cannot see the host's
@@ -56,6 +56,24 @@ If the installer says `0 temperature sensors from the BMC`, FreeIPMI is
 missing (older installer versions skipped it when `apt-get update` failed,
 e.g. on the pve-enterprise repo without a subscription). Fix by hand:
 `apt-get install -y freeipmi-tools && systemctl restart ipmi_exporter`.
+
+### Z440 fans and board temperatures
+
+The `hp` hwmon chip on the Z440s is the `hp-wmi` platform driver: it only has
+`pwm1_enable`, no readings (checked 2027-01-02). HP business machines can
+report fans and board temperatures through a different driver,
+`hp-wmi-sensors` (chip `hp_wmi_sensors`), which loads by itself only if the
+BIOS offers HP's sensor WMI object. It didn't load on either Z440. A read-only
+check:
+
+```bash
+ls /sys/bus/wmi/devices/ | grep -i 8F1F6435 || echo "BIOS has no HP sensor WMI object"
+modprobe hp-wmi-sensors && grep -H . /sys/class/hwmon/*/name
+```
+
+If `hp_wmi_sensors` appears, add `hp-wmi-sensors` to `/etc/modules`; the
+dashboard picks it up by itself. If not, the Z440 gives Linux no fan or board
+readings (the CPU, GPU, disk and NVMe temperatures still work).
 
 ## Checking it works
 
