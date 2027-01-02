@@ -51,10 +51,11 @@ consolidation scripts).
 
 ## Steps
 
-Status (2027-01-02): steps 1 to 3 are done, and hp-z-server-b's mirror is
-repaired (ONLINE, resilvered with 0 errors). The PR adding talos-worker-06 to
-`localPoolNodes` is open: run `make storage-disks NODES=talos-worker-06`
-before merging it, then `make storage-move NODE=talos-worker-06`. Then step 5.
+Status (2027-01-02): steps 1 to 4 are done; every volume is on the local
+pools and the NAS pools are empty. Step 5 is the PR setting
+`retireNasPools: true`: merge it only once no replica at all is left on any
+`pool-on-*` pool (strays included), because Mayastor refuses to delete a pool
+that still holds one and its DiskPool then hangs in Terminating.
 
 1. **Attach the local disks** (hp-gpu and hp-z-server-a; live, no reboot):
 
