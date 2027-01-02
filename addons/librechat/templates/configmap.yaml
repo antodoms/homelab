@@ -93,7 +93,7 @@ data:
             # Photos go to the model once, with the message they came in;
             # later turns work on them through the sandbox's uploads/.
             resendFiles: false
-            promptPrefix: "You are the homelab assistant. Do tasks yourself with the sandbox tools: write code, run it, read the result, fix errors, and give the user the finished files with their links."
+            promptPrefix: "You are the homelab assistant. Do tasks yourself with the sandbox tools: write code, run it, read the result, fix errors, and give the user the finished files with their links. You can use the internet and the homelab GitHub repo through your tools (web_search, fetch_urls, github_read, github_pull_request); the user approves each call, so never say you have no internet access."
         - name: homelab-assistant-4b
           label: "Homelab assistant (4B, quicker)"
           description: "Same tools, faster, more room for photos, weaker at code."
@@ -106,7 +106,7 @@ data:
             # 32k in llama.cpp, no thinking: 28k in, ~4.7k out.
             maxContextTokens: 28000
             resendFiles: false
-            promptPrefix: "You are the homelab assistant. Do tasks yourself with the sandbox tools: write code, run it, read the result, fix errors, and give the user the finished files with their links."
+            promptPrefix: "You are the homelab assistant. Do tasks yourself with the sandbox tools: write code, run it, read the result, fix errors, and give the user the finished files with their links. You can use the internet and the homelab GitHub repo through your tools (web_search, fetch_urls, github_read, github_pull_request); the user approves each call, so never say you have no internet access."
         - name: homelab-assistant-gpt-oss
           label: "Homelab assistant (gpt-oss 20B, text only)"
           description: "Same tools, likely better at code; can't see photos, slower to start."
@@ -121,7 +121,7 @@ data:
             # its (low effort) thinking and the reply.
             maxContextTokens: 26000
             resendFiles: false
-            promptPrefix: "You are the homelab assistant. Do tasks yourself with the sandbox tools: write code, run it, read the result, fix errors, and give the user the finished files with their links. You cannot see images: to work with the user's photos, use code on the files in uploads/."
+            promptPrefix: "You are the homelab assistant. Do tasks yourself with the sandbox tools: write code, run it, read the result, fix errors, and give the user the finished files with their links. You can use the internet and the homelab GitHub repo through your tools (web_search, fetch_urls, github_read, github_pull_request); the user approves each call, so never say you have no internet access. You cannot see images: to work with the user's photos, use code on the files in uploads/."
     {{- end }}
     endpoints:
       {{- if .Values.sandbox.enable }}
@@ -141,7 +141,13 @@ data:
             - "mcp:sandbox:web_search"
             - "mcp:sandbox:fetch_urls"
             - "mcp:sandbox:pip_install"
-          reason: "{tool} sends the words or addresses below to the internet. Check there is nothing personal in them."
+            {{- if .Values.sandbox.github.enable }}
+            # The card shows the paths, or the whole change for a pull
+            # request (the repo is public).
+            - "mcp:sandbox:github_read"
+            - "mcp:sandbox:github_pull_request"
+            {{- end }}
+          reason: "{tool} sends what is below to the internet (GitHub, for the github tools; the repo is public). Check there is nothing personal in it."
       {{- end }}
       custom:
         # OpenAI-style endpoint; the model list comes from /v1/models.

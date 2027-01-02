@@ -4,13 +4,15 @@ the LibreChat pod (addons/librechat); docs/sandbox.md.
   * run_code: the model's own Python or bash, run here in a child process
     with NO network at all (seccomp refuses every socket), in a folder kept
     for the chat, with the user's uploads linked in under uploads/.
-  * web_search, fetch_urls, pip_install: the only ways anything leaves the
-    home. LibreChat asks the user to approve each call first (toolApproval
-    in librechat.yaml), showing exactly what will be sent: the search
-    words, the addresses, the package names. The fetcher (namespace
-    sandbox) then does it, and it can only reach the public internet.
-    What comes back is saved into the chat's folder. In chats that hold
-    the user's files these three are refused outright.
+  * web_search, fetch_urls, pip_install, github_read, github_pull_request:
+    the only ways anything leaves the home. LibreChat asks the user to
+    approve each call first (toolApproval in librechat.yaml), showing
+    exactly what will be sent: the search words, the addresses, the package
+    names, the repo paths, the whole change. The fetcher (namespace sandbox)
+    does the web ones and can only reach the public internet; the github
+    sidecar (github_server.py) does the GitHub ones, for the homelab repo
+    only. What comes back is saved into the chat's folder. In chats that
+    hold the user's files these are refused outright.
 
 Files the code saves in output/ reach the user: pictures inline in the
 chat, every file as a download link (/sandbox-files/..., home network
@@ -42,6 +44,8 @@ FILES_DIR = os.environ.get("SANDBOX_FILES_DIR", "/librechat-files")
 WORK_DIR = os.environ.get("SANDBOX_WORK_DIR", "/work")
 FETCHER_URL = os.environ.get("SANDBOX_FETCHER_URL", "").rstrip("/")
 SEARXNG_URL = os.environ.get("SANDBOX_SEARXNG_URL", "").rstrip("/")
+GITHUB_URL = os.environ.get("SANDBOX_GITHUB_URL", "").rstrip("/")
+GITHUB_REPO = os.environ.get("SANDBOX_GITHUB_REPO", "antodoms/homelab")
 PUBLIC_URL = os.environ.get("SANDBOX_PUBLIC_URL", "https://ai.homelab.home/sandbox-files").rstrip("/")
 MONGO_URI = os.environ.get("MONGO_URI", "")
 # An upload this recent makes a chat private even before LibreChat has
@@ -60,10 +64,11 @@ TOKEN = re.compile(r"^[0-9a-f]{32}$")
 PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
 
 INSTRUCTIONS = """You can run code. Don't tell the user to use another app or website: do the task yourself with run_code, read the output, fix errors and run again until it works.
-- run_code has no internet. Files stay between calls in the same chat. The user's attached files are in uploads/latest/ (just attached) and uploads/all/ (all of this chat); each run_code result lists them. They are read-only.
+- run_code itself has no internet (use the tools below for that). Files stay between calls in the same chat. The user's attached files are in uploads/latest/ (just attached) and uploads/all/ (all of this chat); each run_code result lists them. They are read-only.
 - Save results for the user in output/: pictures show in the chat, every file gets a download link. Put the links in your answer.
 - Python 3 has numpy, pandas, scipy, matplotlib, pillow (with HEIC), opencv, scikit-image, openpyxl, xlsxwriter, python-docx, python-pptx, reportlab, pypdf, pdfplumber, qrcode, bs4, lxml. Shell has magick, ffmpeg, pdftotext, qpdf, exiftool, tesseract, pandoc, jq, sqlite3, zip. Fonts: DejaVu, Liberation, Noto, Noto Color Emoji.
-- Only if the task needs the internet: web_search, fetch_urls (saves pages/files into web/) and pip_install. The user must approve each call, so ask for everything you need in one call, and never include personal details. They are not available in chats with the user's files.
+- You do have internet access through tools: web_search, fetch_urls (saves pages/files into web/) and pip_install. Never tell the user you have no internet; call the tool. The user must approve each call, so ask for everything you need in one call, and never include personal details. They are not available in chats with the user's files.
+- The homelab GitHub repo (%s): github_read gets files or the list of all files from main and saves them under repo/, so run_code can search them. github_pull_request proposes a change as a pull request: give the complete new content of every file you change (read it first). The user sees the whole change and approves it before it is sent; only the user can merge. Never put IP addresses, passwords or keys in the repo: it is public.""" % GITHUB_REPO + """
 - Print short results. Keep code simple."""
 
 TOOLS = [
@@ -123,6 +128,52 @@ TOOLS = [
                              "description": "Names, optionally with a version, e.g. [\"fpdf2\", \"qrcode==8.3.1\"]"},
             },
             "required": ["packages"],
+        },
+    },
+    {
+        "name": "github_read",
+        "description": (
+            "Read the homelab GitHub repository (main branch): whole files, folder listings, or with tree=true the "
+            "list of every file. Files are also saved under repo/ in this chat's folder for run_code. Only the "
+            "paths are sent; the user approves them first. Not in chats with the user's files."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "paths": {"type": "array", "items": {"type": "string"}, "maxItems": 20,
+                          "description": "Files or folders, e.g. [\"README.md\", \"addons/librechat/values.yaml\", \"docs\"]. \"\" is the top folder."},
+                "tree": {"type": "boolean", "description": "Also list every file in the repo."},
+            },
+        },
+    },
+    {
+        "name": "github_pull_request",
+        "description": (
+            "Propose a change to the homelab GitHub repository as a new pull request (a new branch off main). "
+            "Give the COMPLETE new content of each changed or new file (read it with github_read first), and "
+            "paths to delete. The user sees the whole change on a card and approves it first; they review and "
+            "merge it on GitHub, you can't. Not for .github/ or secrets files. No IP addresses, passwords or keys: "
+            "the repo is public. Not in chats with the user's files."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "title": {"type": "string", "description": "Short title, like a commit message."},
+                "body": {"type": "string", "description": "What changes and why, for the reviewer."},
+                "files": {
+                    "type": "array", "maxItems": 30,
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "path": {"type": "string"},
+                            "content": {"type": "string", "description": "The whole new file."},
+                        },
+                        "required": ["path", "content"],
+                    },
+                },
+                "delete": {"type": "array", "items": {"type": "string"}, "description": "Paths to delete."},
+            },
+            "required": ["title", "body"],
         },
     },
 ]
@@ -367,10 +418,11 @@ def present_outputs(items):
 # --- tools --------------------------------------------------------------------
 
 
-def fetcher(path, body, timeout=330):
-    if not FETCHER_URL:
+def fetcher(path, body, timeout=330, base=None):
+    base = FETCHER_URL if base is None else base
+    if not base:
         raise ToolError("Internet access isn't set up.")
-    req = urllib.request.Request(FETCHER_URL + path, data=json.dumps(body).encode(), method="POST",
+    req = urllib.request.Request(base + path, data=json.dumps(body).encode(), method="POST",
                                  headers={"Content-Type": "application/json"})
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
@@ -543,7 +595,68 @@ def tool_pip_install(ctx, args):
     return [{"type": "text", "text": ("Installed." if rc == 0 else "Install failed.") + "\n" + output}], rc != 0
 
 
+def github(path, body):
+    if not GITHUB_URL:
+        raise ToolError("GitHub access isn't set up.")
+    return fetcher(path, body, timeout=120, base=GITHUB_URL)
+
+
+MAX_REPO_TEXT = 6000
+
+
+def tool_github_read(ctx, args):
+    refuse_if_private(ctx)
+    paths = args.get("paths") or []
+    if isinstance(paths, str):
+        paths = [paths]
+    tree = bool(args.get("tree"))
+    if not paths and not tree:
+        paths = [""]
+    r = github("/read", {"paths": paths, "tree": tree})
+    ws, _ = WS.open(ctx["key"])
+    repo = os.path.realpath(os.path.join(ws, "repo"))
+    os.makedirs(repo, exist_ok=True)
+    lines, texts = [], []
+    if "tree" in r:
+        with open(os.path.join(repo, "FILES.txt"), "w") as fh:
+            fh.write("\n".join(r["tree"]) + "\n")
+        lines.append("%d paths in the repo%s, saved as repo/FILES.txt. Top folders: %s" % (
+            len(r["tree"]), " (list cut short by GitHub)" if r.get("truncated") else "",
+            ", ".join(p for p in r["tree"] if p.endswith("/") and p.count("/") == 1)))
+    for f in r.get("files", []):
+        if "error" in f:
+            lines.append("%s: %s" % (f["path"], f["error"]))
+        elif "listing" in f:
+            lines.append("%s holds: %s" % (f["path"], ", ".join(f["listing"])))
+        else:
+            dest = os.path.realpath(os.path.join(repo, f["path"]))
+            if dest.startswith(repo + os.sep):
+                os.makedirs(os.path.dirname(dest), exist_ok=True)
+                with open(dest, "w") as fh:
+                    fh.write(f["text"])
+            lines.append("%s (%s) saved as repo/%s" % (f["path"], W.human(f["size"]), f["path"]))
+            texts.append(f)
+    if texts:
+        each = max(800, MAX_REPO_TEXT // len(texts))
+        for f in texts:
+            t = f["text"]
+            cut = " [cut: read the rest from repo/%s with run_code]" % f["path"] if len(t) > each else ""
+            lines.append("=== %s\n%s%s" % (f["path"], t[:each], cut))
+    return [{"type": "text", "text": "\n".join(lines) or "Nothing found."}], False
+
+
+def tool_github_pull_request(ctx, args):
+    refuse_if_private(ctx)
+    body = {k: args.get(k) for k in ("title", "body", "files", "delete") if args.get(k) is not None}
+    r = github("/pr", body)
+    text = ("Opened pull request #%d: %s (branch %s, %d file(s)). Give the user this link; they review and "
+            "merge it on GitHub." % (r["number"], r["url"], r["branch"], r["changes"]))
+    return [{"type": "text", "text": text}], False
+
+
 HANDLERS = {
+    "github_read": tool_github_read,
+    "github_pull_request": tool_github_pull_request,
     "run_code": tool_run_code,
     "web_search": tool_web_search,
     "fetch_urls": tool_fetch_urls,
@@ -720,7 +833,7 @@ def main():
     threading.Thread(target=downloads_cleanup, daemon=True).start()
     dl = Server(("0.0.0.0", int(os.environ.get("SANDBOX_DOWNLOAD_PORT", "8001"))), DownloadHandler)
     threading.Thread(target=dl.serve_forever, daemon=True).start()
-    W.log("sandbox MCP on 127.0.0.1:8000, downloads on :8001, fetcher=%s search=%s" % (bool(FETCHER_URL), bool(SEARXNG_URL)))
+    W.log("sandbox MCP on 127.0.0.1:8000, downloads on :8001, fetcher=%s search=%s github=%s" % (bool(FETCHER_URL), bool(SEARXNG_URL), bool(GITHUB_URL)))
     Server(("127.0.0.1", int(os.environ.get("SANDBOX_PORT", "8000"))), MCPHandler).serve_forever()
 
 
