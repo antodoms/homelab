@@ -76,8 +76,9 @@ openebs:
     - talos-worker-00
     - talos-worker-02
     - talos-worker-06
-  # Set to true once every volume has left the NAS pools (last step).
-  retireNasPools: false
+  # Every volume has left the NAS pools (2027-01-02), so the pool-on-<node>
+  # DiskPools are removed. Then: make storage-retire-nas.
+  retireNasPools: true
 
 # uses kube-system namespace
 talosCcm:
