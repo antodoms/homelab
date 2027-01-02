@@ -768,7 +768,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "((((node_hwmon_temp_celsius{job=\"proxmox-node\",host=~\"$host\"}) * on(job,instance,chip) group_left(chip_name) node_hwmon_chip_names{chip_name=~\"hp|pch_.*|acpitz|.*k10temp.*|nct.*|it8.*|w83.*\"}) * on(job,instance,chip,sensor) group_left(label) node_hwmon_sensor_label) or on(job,instance,chip,sensor) ((node_hwmon_temp_celsius{job=\"proxmox-node\",host=~\"$host\"}) * on(job,instance,chip) group_left(chip_name) node_hwmon_chip_names{chip_name=~\"hp|pch_.*|acpitz|.*k10temp.*|nct.*|it8.*|w83.*\"}))",
+          "expr": "((((node_hwmon_temp_celsius{job=\"proxmox-node\",host=~\"$host\"}) * on(job,instance,chip) group_left(chip_name) node_hwmon_chip_names{chip_name=~\"hp_wmi_sensors|pch_.*|acpitz|.*k10temp.*|nct.*|it8.*|w83.*\"}) * on(job,instance,chip,sensor) group_left(label) node_hwmon_sensor_label) or on(job,instance,chip,sensor) ((node_hwmon_temp_celsius{job=\"proxmox-node\",host=~\"$host\"}) * on(job,instance,chip) group_left(chip_name) node_hwmon_chip_names{chip_name=~\"hp_wmi_sensors|pch_.*|acpitz|.*k10temp.*|nct.*|it8.*|w83.*\"}))",
           "legendFormat": "{{host}} {{chip_name}} {{label}}",
           "datasource": {
             "type": "prometheus",
@@ -830,7 +830,7 @@
           "sort": "desc"
         }
       },
-      "description": "Z440s: HP WMI sensors (hp-wmi-sensors, chip \"hp\"). PCH/ACPI sensors from the host kernel, plus iLO sensors (inlet ambient, chipset, VR, PSU, HD controller...) on hp-gpu.",
+      "description": "Z440s: only if the hp-wmi-sensors driver loads (chip hp_wmi_sensors; see docs). PCH/ACPI sensors from the host kernel, plus iLO sensors (inlet ambient, chipset, VR, PSU, HD controller...) on hp-gpu.",
       "id": 14,
       "gridPos": {
         "x": 12,
@@ -1120,7 +1120,7 @@
           "sort": "desc"
         }
       },
-      "description": "Host fans from hwmon (Z440s: HP WMI sensors, chip \"hp\", if they export any) and GPU fans the host driver owns (z-b: Quadro 400 via nouveau).",
+      "description": "Host fans from hwmon (Z440s: only via hp-wmi-sensors, if it loads) and GPU fans the host driver owns (z-b: Quadro 400 via nouveau).",
       "id": 20,
       "gridPos": {
         "x": 8,
