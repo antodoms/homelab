@@ -205,7 +205,7 @@ All of it runs in the `librechat` namespace (`templates/documents.yaml`):
 |---|---|---|
 | `librechat-rag` | LibreChat's RAG API v0.10.2, "lite" image | MIT |
 | `librechat-embeddings` | Hugging Face Text Embeddings Inference, CPU build, model `BAAI/bge-base-en-v1.5` | Apache-2.0, model MIT |
-| `librechat-vectordb` | PostgreSQL 17 + pgvector, 5 Gi on 3-copy Mayastor | PostgreSQL |
+| `librechat-vectordb` | CloudNativePG cluster: PostgreSQL 17 + pgvector, a primary and a standby, 5 Gi each on 2-copy Mayastor | PostgreSQL, operator Apache-2.0 |
 
 - Embeddings are made on CPU, so the GPU stays free for chat. Expect a
   few seconds to a minute per long PDF (not measured here yet).
@@ -217,6 +217,32 @@ All of it runs in the `librechat` namespace (`templates/documents.yaml`):
   LibreChat deletes its pieces too.
 - The RAG API only takes tokens LibreChat signs with `ragJwtSecret`
   (`RAG_JWT_SECRET`), and each user only reaches their own files.
+
+### The vector database (CloudNativePG)
+
+- Two instances, `librechat-vectordb-1` and `-2`: one primary, one standby
+  kept up to date by streaming replication. A required anti-affinity puts
+  them on different nodes, and the critical-apps rule keeps both off hp-gpu
+  ([critical-apps.md](critical-apps.md)), so they run one on each Z440.
+- The RAG API connects to `librechat-vectordb-rw`, which always points at
+  the primary. If the primary's node fails or is drained, the operator
+  promotes the standby (about 30 s) and the Service follows. The old primary
+  comes back as the new standby.
+- No PodDisruptionBudget (`enablePDB: false`): with two nodes one would
+  block every drain. A drain just fails over.
+- Status: `kubectl -n librechat get cluster librechat-vectordb` (the
+  PRIMARY column), pods with `kubectl -n librechat get pods -l
+  cnpg.io/cluster=librechat-vectordb -o wide`. Hand switchover with the
+  `kubectl cnpg` plugin: `kubectl cnpg promote librechat-vectordb
+  librechat-vectordb-2 -n librechat`.
+- While only one Z440 is up, the second instance waits `Pending`; that is
+  expected, not a fault.
+- The password is `librechat.secrets.ragDbPassword`; CloudNativePG keeps the
+  `rag` user's password in step with the `librechat-vectordb-app` Secret.
+- Until 2027-01-02 this was a single plain StatefulSet on hp-gpu. Its
+  volume `data-librechat-vectordb-0` was left behind (it held only an empty
+  database) and can be deleted with
+  `kubectl -n librechat delete pvc data-librechat-vectordb-0`.
 
 ## Code sandbox
 
@@ -302,8 +328,8 @@ Content-Security-Policy on the preview pages.
 - Older chats name `qwen3:8b` (Ollama) or `qwen3-4b` (text-only, replaced
   2027-01-01); pick `qwen3.5-4b` on llama.cpp to continue them.
 - Chat history is in MongoDB on Mayastor (`mayastor-sc`, 3 copies); uploads
-  on a small Mayastor volume too. Document pieces (pgvector) have 3 copies,
-  the search index 2 (`mayastor-sc-2repl`, rebuilt from Mongo).
+  on a small Mayastor volume too. Document pieces (pgvector) are on two
+  Postgres instances with 2 copies each, the search index 2 (`mayastor-sc-2repl`, rebuilt from Mongo).
 - Turning a feature off: `artifacts.enable`, `search.enable` or
   `documents.enable: false` in `addons/librechat/values.yaml`. ArgoCD then
   removes its pods; StatefulSet volumes stay until deleted by hand.
