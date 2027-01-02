@@ -1,0 +1,45 @@
+# Cloudflare Tunnel connector, moved here from VM 106 on hp-z-server-a.
+# Setup and cut-over: docs/cloudflared.md.
+#
+# The tunnel is managed in the Cloudflare dashboard (Zero Trust > Networks >
+# Tunnels): the public hostnames and the services they point to live there,
+# not in this repo. This chart only runs connectors for that tunnel, so the
+# same token can run here and in VM 106 at once; Cloudflare spreads the
+# traffic over every connector that is up.
+#
+# Value from config/secrets/homelab.enc.yaml (SOPS), merged on top of this
+# file by helm-secrets. Rendering fails with a clear message until it is set:
+#   cloudflared.token   the tunnel token (the value after --token in VM 106's
+#                       systemd unit, or "Refresh token" in the dashboard)
+cloudflared:
+  image: cloudflare/cloudflared:2026.12.2
+  token: ""
+
+  # Two connectors on different nodes, so one node restart doesn't take the
+  # sites offline.
+  replicas: 2
+
+  resources:
+    requests:
+      cpu: 20m
+      memory: 48Mi
+    limits:
+      memory: 256Mi
+
+# Critical app (the only way in from the internet): stays off nodes labelled
+# homelab/critical-apps=avoid (talos-worker-00 on hp-gpu). See
+# docs/critical-apps.md. Set to {} to let it run anywhere.
+affinity:
+  nodeAffinity:
+    requiredDuringSchedulingIgnoredDuringExecution:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: homelab/critical-apps
+              operator: NotIn
+              values: ["avoid"]
+  podAntiAffinity:
+    requiredDuringSchedulingIgnoredDuringExecution:
+      - topologyKey: kubernetes.io/hostname
+        labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: cloudflared

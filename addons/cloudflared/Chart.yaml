@@ -1,0 +1,6 @@
+apiVersion: v2
+name: cloudflared
+description: Cloudflare Tunnel connector (cloudflared), moved here from VM 106 on hp-z-server-a
+type: application
+version: 0.1.0
+appVersion: "2026.12.2"

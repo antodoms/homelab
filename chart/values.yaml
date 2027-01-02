@@ -188,6 +188,13 @@ unifi:
   enable: true
   createNamespace: true
 
+# Cloudflare Tunnel connector (public hostnames are managed in the Cloudflare
+# dashboard), moved from VM 106 on hp-z-server-a.
+# Needs its SOPS token first: see docs/cloudflared.md
+cloudflared:
+  enable: true
+  createNamespace: true
+
 # Nightly dumps of LibreChat's, UniFi's and MediaFusion's MongoDB to the NAS
 # (NFS). Needs the NAS folder first: see docs/mongodb-backup.md
 mongodbBackup:
