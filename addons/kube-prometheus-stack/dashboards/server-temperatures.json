@@ -1078,8 +1078,8 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "(node_hwmon_fan_rpm{job=\"proxmox-node\",host=~\"$host\"}) * on(job,instance,chip) group_left(chip_name) node_hwmon_chip_names{chip_name!~\"(?:amdgpu|radeon|nouveau)\"}",
-          "legendFormat": "{{host}} {{chip_name}} fan{{sensor}}",
+          "expr": "((((node_hwmon_fan_rpm{job=\"proxmox-node\",host=~\"$host\"}) * on(job,instance,chip) group_left(chip_name) node_hwmon_chip_names{chip_name!~\"(?:amdgpu|radeon|nouveau)\"}) * on(job,instance,chip,sensor) group_left(label) node_hwmon_sensor_label) or on(job,instance,chip,sensor) ((node_hwmon_fan_rpm{job=\"proxmox-node\",host=~\"$host\"}) * on(job,instance,chip) group_left(chip_name) node_hwmon_chip_names{chip_name!~\"(?:amdgpu|radeon|nouveau)\"}))",
+          "legendFormat": "{{host}} {{label}}",
           "datasource": {
             "type": "prometheus",
             "uid": "${datasource}"
@@ -1120,7 +1120,7 @@
           "sort": "desc"
         }
       },
-      "description": "Host fans from hwmon (Z440s: only via hp-wmi-sensors, if it loads) and GPU fans the host driver owns (z-b: Quadro 400 via nouveau).",
+      "description": "Host fans from hwmon (Z440s: CPU, chassis and memory fans via hp-wmi-sensors) and GPU fans the host driver owns (z-b: Quadro 400 via nouveau).",
       "id": 20,
       "gridPos": {
         "x": 8,
