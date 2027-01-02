@@ -1,0 +1,43 @@
+{{- if and (.Values.mongodbBackup) (.Values.mongodbBackup.enable) -}}
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: mongodb-backup
+  namespace: {{ .Values.argoNamespace | default "argocd" }}
+  finalizers:
+  - resources-finalizer.argocd.argoproj.io
+spec:
+  project: {{ .Values.argoProject | default "default" }}
+  source:
+    repoURL: {{ .Values.repoUrl }}
+    path: addons/mongodb-backup
+    targetRevision: {{ .Values.targetRevision }}
+    helm:
+      valueFiles:
+        # SOPS-encrypted Mongo passwords (the same keys LibreChat and UniFi
+        # use), decrypted at render time by helm-secrets on the repo-server,
+        # same single-source relative-path pattern as wazuh.yaml.
+        - secrets://../../config/secrets/homelab.enc.yaml
+      parameters:
+      - name: nfs.server
+        value: "{{ .Values.NfsServerIp }}"
+      {{- with .Values.mongodbBackup.nfsPath }}
+      - name: nfs.path
+        value: {{ . | quote }}
+      {{- end }}
+  destination:
+    server: {{ .Values.destinationServer | default "https://kubernetes.default.svc" }}
+    namespace: mongodb-backup
+  syncPolicy:
+    syncOptions:
+    - CreateNamespace={{ .Values.mongodbBackup.createNamespace }}
+    automated:
+      selfHeal: true
+      prune: true
+    retry:
+      limit: 1
+      backoff:
+        duration: 5s
+        factor: 2
+        maxDuration: 1m
+{{- end -}}

@@ -1,0 +1,95 @@
+{{- $server := required "nfs.server must be set (the ArgoCD Application passes the bootstrap NfsServerIp)" .Values.nfs.server }}
+{{- range $name, $t := .Values.targets }}
+{{- if $t.enabled }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: mongodb-backup-{{ $name }}
+  labels:
+    app.kubernetes.io/name: mongodb-backup
+    app.kubernetes.io/instance: {{ $name }}
+spec:
+  schedule: {{ $t.schedule | quote }}
+  timeZone: {{ $.Values.timeZone | quote }}
+  concurrencyPolicy: Forbid
+  # A missed night (node down at 02:30) still runs if the cluster is back
+  # within 6 hours.
+  startingDeadlineSeconds: 21600
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      # A stuck NFS mount ends as a failed Job (KubeJobFailed -> Telegram)
+      # instead of hanging forever.
+      activeDeadlineSeconds: 3600
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: mongodb-backup
+            app.kubernetes.io/instance: {{ $name }}
+          annotations:
+            checksum/secret: {{ include (print $.Template.BasePath "/secret.yaml") $ | sha256sum }}
+        spec:
+          restartPolicy: Never
+          securityContext:
+            runAsUser: {{ $.Values.runAsUser }}
+            runAsGroup: {{ $.Values.runAsGroup }}
+            runAsNonRoot: true
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: mongodump
+              image: {{ $.Values.image }}
+              imagePullPolicy: IfNotPresent
+              env:
+                - name: NAME
+                  value: {{ $name }}
+                - name: KEEP_DAYS
+                  value: {{ $.Values.keepDays | quote }}
+                - name: HOME
+                  value: /tmp
+                - name: MONGO_URI
+                  valueFrom:
+                    secretKeyRef:
+                      name: mongodb-backup
+                      key: {{ $name }}
+              command: ["/bin/bash", "-c"]
+              args:
+                - |
+                  set -euo pipefail
+                  dir="/backup/mongodb/${NAME}"
+                  mkdir -p "$dir"
+                  stamp="$(date +%Y%m%d-%H%M)"
+                  part="${dir}/.${NAME}-${stamp}.archive.gz.part"
+                  final="${dir}/${NAME}-${stamp}.archive.gz"
+                  echo "Dumping ${NAME} to ${final}"
+                  mongodump --uri="$MONGO_URI" --archive="$part" --gzip
+                  # Never keep (or count) an empty dump.
+                  [ -s "$part" ] || { echo "dump is empty" >&2; rm -f "$part"; exit 1; }
+                  mv "$part" "$final"
+                  # Only after a good new dump: drop old ones and leftover parts.
+                  find "$dir" -maxdepth 1 -name "${NAME}-*.archive.gz" -mtime +"${KEEP_DAYS}" -print -delete
+                  find "$dir" -maxdepth 1 -name ".${NAME}-*.part" -mmin +720 -print -delete
+                  ls -lh "$dir"
+              resources:
+                {{- toYaml $.Values.resources | nindent 16 }}
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: [ALL]
+              volumeMounts:
+                - name: backup
+                  mountPath: /backup
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: backup
+              nfs:
+                server: {{ $server | quote }}
+                path: {{ $.Values.nfs.path | quote }}
+            - name: tmp
+              emptyDir: {}
+{{- end }}
+{{- end }}

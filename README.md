@@ -173,6 +173,7 @@ Sign-in to ArgoCD, Grafana, Wazuh and LibreChat goes through Zoho SSO.
 | Homebridge | legacy-2026-12-22 (1.11) | HomeKit bridge with the node's network, UI at `homebridge.homelab.home` ([docs](docs/homebridge.md)) |
 | UniFi Network Application | 10.6.111 | Controller for the UniFi access points, with its own MongoDB ([docs](docs/unifi.md)) |
 | CloudNativePG | 0.28.3 | PostgreSQL operator |
+| MongoDB backup | mongo 8.0.40 tools | Nightly `mongodump` of LibreChat, UniFi and MediaFusion to the NAS, 14 days kept ([docs](docs/mongodb-backup.md)) |
 
 Plex runs on the NAS, not in the cluster. Homebridge and UniFi used to run in
 LXC containers on hp-gpu; those are switched off and kept only as a
@@ -300,5 +301,6 @@ repo is public, so no server IPs go in Git.
 | [ai-architecture.md](docs/ai-architecture.md) | How the homelab AI parts fit together, what reaches the internet |
 | [sandbox.md](docs/sandbox.md) | Code sandbox and web tools for the homelab chat |
 | [descheduler.md](docs/descheduler.md) | Keeping pods balanced across nodes |
+| [mongodb-backup.md](docs/mongodb-backup.md) | Nightly MongoDB backups to the NAS, and restoring one |
 | [critical-apps.md](docs/critical-apps.md) | Which apps stay off talos-worker-00, and why |
 | [falco-wazuh.md](docs/falco-wazuh.md) | Falco events into Wazuh, and testing it |
