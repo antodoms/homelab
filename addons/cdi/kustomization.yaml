@@ -1,0 +1,7 @@
+# Containerized Data Importer: fills VM disks (PVCs) from an uploaded image
+# or a URL, for KubeVirt. Apache 2.0. Runbook: docs/kubevirt.md.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - https://github.com/kubevirt/containerized-data-importer/releases/download/v1.67.0/cdi-operator.yaml
+  - cdi-cr.yaml
