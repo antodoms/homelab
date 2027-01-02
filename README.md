@@ -158,7 +158,7 @@ Sign-in to ArgoCD, Grafana, Wazuh and LibreChat goes through Zoho SSO.
 
 | Component | Version | Description |
 |-----------|---------|-------------|
-| llama.cpp | b11749 | Shared LLM server on the RX 470 (Vulkan) on talos-worker-02, router mode with `qwen3.5-4b` (default, reads photos), `qwen3.5-9b` (reads photos) and `gpt-oss-20b` (text only, GPU + RAM) ([docs](docs/llama-cpp-gpu.md)) |
+| llama.cpp | b11749 | Shared LLM server on the RX 470 (Vulkan) on talos-worker-02, router mode with `qwen3.5-4b` (default, reads photos), `qwen3.5-9b` (reads photos), `gpt-oss-20b` (text only, GPU + RAM) and `qwen4-35b-a3b` (reads photos, GPU + RAM) ([docs](docs/llama-cpp-gpu.md)) |
 | LibreChat | v0.9.0 | Chat page for llama.cpp at `ai.homelab.home`, home network only, with artifacts, chat search (Meilisearch) and document search (RAG API, embeddings server, pgvector) ([docs](docs/librechat.md)) |
 | Code sandbox | 0.2.0 | Lets the homelab chat write and run its own Python/bash, fetch public web pages, read this repo and open pull requests you review; no personal data leaves the home ([docs](docs/sandbox.md), [GitHub](docs/homelab-chat-github.md)) |
 | HolmesGPT | 0.45.0 | AI troubleshooting agent the Claude agent can query, on the shared llama.cpp |

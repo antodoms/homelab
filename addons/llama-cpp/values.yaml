@@ -32,6 +32,8 @@ llamaCpp:
   #   qwen3.5-4b: 2.55 GiB weights + 0.63 mmproj + 0.53 KV (32k) + ~1 buffers ~ 4.7 GiB
   #   qwen3.5-9b: 5.29 GiB weights + 0.86 mmproj + 0.27 KV (16k) + ~1 buffers ~ 7.4 GiB
   #   gpt-oss-20b: ~12 GiB weights (MXFP4), split GPU/CPU by --fit, no mmproj
+  #   qwen4-35b-a3b: ~32 GB file (UD-IQ4_XS), ~21-25 GB loaded, split GPU/CPU
+  #     by --fit, with mmproj
   # Layers aren't pinned to the GPU: llama.cpp's --fit (on by default) puts
   # as many on the GPU as fit with the vision projector's worst case and a
   # margin, and leaves the rest on the CPU instead of running out of VRAM.
@@ -106,6 +108,38 @@ llamaCpp:
         # More log detail (CPU backend, offloaded layers, buffer sizes) to
         # see how --fit split the model. Drop once it is tuned.
         log-verbosity: "4"
+    # Qwen4 35B-A3B (Apache-2.0, 2026-12), reads photos. The smartest model
+    # that fits this server: it scores 25 on Artificial Analysis'
+    # Intelligence Index v5, against Opus 5.5's 58 and ~32 for the best open
+    # models (which need 300 GB+). Mixture of experts: 35B parameters, ~3B
+    # used per token, so like gpt-oss it runs mostly from RAM, with
+    # attention and the KV cache on the GPU (--fit moves experts to the CPU
+    # until it fits). The file also holds ~20B "per-layer token embedding"
+    # parameters that are read a few rows per token: they stay on the CPU
+    # and are read from disk on demand (lazy-mode), as unsloth recommends,
+    # so they don't take RAM. UD-IQ4_XS is ~32 GB on disk and ~21-25 GB in
+    # RAM + VRAM once loaded (unsloth's figures, unmeasured here).
+    - name: qwen4-35b-a3b
+      hfRepo: unsloth/Qwen4-35B-A3B-GGUF:UD-IQ4_XS
+      ctxSize: 32768
+      loadOnStartup: false
+      options:
+        # Thinks before it answers, capped like the 9B so replies don't
+        # take minutes (it is a very long thinker when uncapped).
+        reasoning-budget: "2048"
+        # Qwen's recommended sampling with thinking (no presence penalty
+        # for Qwen4).
+        temp: "1.0"
+        top-p: "0.95"
+        top-k: "20"
+        min-p: "0"
+        threads: "8"
+        # mmap is needed for lazy-mode. Unlike gpt-oss, no load-mode none:
+        # that would read the whole 32 GB file into RAM.
+        load-mode: mmap
+        lazy-mode: "on"
+        override-tensor: per_layer_token_embd=CPU
+        log-verbosity: "4"
   modelsMax: 1
   # Photos are cut to at most this many tokens each (Qwen's default allows
   # far more), so 10 phone photos (~7.7k tokens) plus the tools and the
@@ -133,6 +167,7 @@ llamaCpp:
       memory: 2Gi
     limits:
       # The model files are memory-mapped while loaded (~12 GB for
-      # gpt-oss-20b, most of it read from RAM on every token), on top of
-      # the router and buffers. worker-02 has 72 GB.
-      memory: 20Gi
+      # gpt-oss-20b, ~21-25 GB for qwen4-35b-a3b, most of it read from RAM
+      # on every token), on top of the router and buffers. Only one model
+      # is loaded at a time. worker-02 has 72 GB.
+      memory: 32Gi

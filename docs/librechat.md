@@ -120,8 +120,8 @@ Open https://ai.homelab.home, sign in with Zoho, pick **llama.cpp** and
 
 ## Models and photos
 
-The two Qwen models read photos as well as text (attach them with **+**);
-`gpt-oss-20b` reads text only. On their
+The Qwen models read photos as well as text (attach them with **+**);
+`gpt-oss-20b` reads text only (Qwen4 reads photos too). On their
 own they answer in text only; the **Homelab assistant** (below) also runs
 code, so it can make a collage, a PDF or a spreadsheet and give you the file.
 
@@ -130,6 +130,7 @@ code, so it can make a collage, a PDF or a spreadsheet and give you the file.
 | `qwen3.5-4b` | Everyday chat, quick photo questions | 32k tokens | Always loaded, shared with HolmesGPT, answers without thinking first |
 | `qwen3.5-9b` | Photos and harder questions | 16k tokens | Thinks before it answers (up to 2048 tokens), so replies take longer |
 | `gpt-oss-20b` | Scripts and harder text questions | 32k tokens | **Text only**, can't see photos. Partly runs on the CPU, so slower; thinks briefly first. First use downloads ~12 GB |
+| `qwen4-35b-a3b` | The hardest questions, code, photos | 32k tokens | Smartest model here (still well short of Claude Opus). Partly runs on the CPU, so slower; thinks first (up to 2048 tokens). First use downloads ~32 GB |
 
 Only one model fits on the GPU at a time. Picking the other one unloads the
 current one first: expect a wait of several seconds to a minute, and on its
@@ -141,7 +142,7 @@ or 9B chat. LibreChat stops at 10 files per message.
 
 The "Homelab assistant" specs tell LibreChat how much of the chat to
 send (`maxContextTokens`: 11.5k for the 9B, 28k for the 4B, 26k for
-gpt-oss), because its
+gpt-oss and Qwen4), because its
 built-in table thinks Qwen3.5 has a 262k window. Older turns are dropped
 from what the model sees once a chat grows past that, and photos are sent
 only with the message they came in (`resendFiles: false`); later turns

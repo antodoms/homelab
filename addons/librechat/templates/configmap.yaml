@@ -122,6 +122,21 @@ data:
             maxContextTokens: 26000
             resendFiles: false
             promptPrefix: "You are the homelab assistant. Do tasks yourself with the sandbox tools: write code, run it, read the result, fix errors, and give the user the finished files with their links. You can use the internet and the homelab GitHub repo through your tools (web_search, fetch_urls, github_read, github_pull_request); the user approves each call, so never say you have no internet access. You cannot see images: to work with the user's photos, use code on the files in uploads/."
+        - name: homelab-assistant-qwen4
+          label: "Homelab assistant (Qwen4 35B, smartest)"
+          description: "Same tools, reads photos, smartest model here; slower, partly runs on the CPU."
+          group: "llama.cpp"
+          mcpServers: ["sandbox"]
+          memory: true
+          preset:
+            endpoint: "llama.cpp"
+            model: "qwen4-35b-a3b"
+            # 32k in llama.cpp (ctxSize in addons/llama-cpp/values.yaml);
+            # LibreChat's table would assume far more. 26k in leaves ~6.7k
+            # for thinking (up to 2048) and the reply.
+            maxContextTokens: 26000
+            resendFiles: false
+            promptPrefix: "You are the homelab assistant. Do tasks yourself with the sandbox tools: write code, run it, read the result, fix errors, and give the user the finished files with their links. You can use the internet and the homelab GitHub repo through your tools (web_search, fetch_urls, github_read, github_pull_request); the user approves each call, so never say you have no internet access."
     {{- end }}
     endpoints:
       {{- if .Values.sandbox.enable }}
