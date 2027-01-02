@@ -32,6 +32,10 @@ spec:
   jobTemplate:
     spec:
       backoffLimit: 1
+      # Remove finished runs after a day, so one failed run (KubeJobFailed)
+      # clears itself once later runs work, instead of firing until the
+      # history limit pushes it out. Logs normally stay in Loki (14 days).
+      ttlSecondsAfterFinished: 86400
       activeDeadlineSeconds: 1800
       template:
         metadata:
