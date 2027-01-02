@@ -22,6 +22,10 @@ kube-prometheus-stack:
       KubeMemoryOvercommit: true
       KubeletTooManyPods: true
       InfoInhibitor: true
+      # Replaced by the copy in additionalPrometheusRulesMap (throttling)
+      # that skips Mayastor's io-engine: SPDK busy-polls its 2 CPUs, so it
+      # always sits at its limit and the stock rule fires forever.
+      CPUThrottlingHigh: true
 
   ## Disable component scraping for the kube controller manager, etcd, and kube-scheduler
   ## These components are not reachable on EKS
@@ -292,6 +296,33 @@ kube-prometheus-stack:
                   The nightly dump to the NAS has not succeeded for over a day and a half.
                   Check `kubectl -n mongodb-backup get jobs,pods` and the last pod's log
                   (docs/mongodb-backup.md).
+    throttling:
+      groups:
+        - name: throttling
+          rules:
+            # Stock CPUThrottlingHigh (kube-prometheus-stack 84.4.0), minus
+            # container io-engine in openebs, which is throttled by design.
+            - alert: CPUThrottlingHigh
+              expr: |-
+                sum without (id, metrics_path, name, image, endpoint, job, node) (
+                  topk by (cluster, namespace, pod, container, instance) (1,
+                    increase(container_cpu_cfs_throttled_periods_total{container!="", job="kubelet", metrics_path="/metrics/cadvisor", container!="io-engine"}[5m])
+                  )
+                )
+                / on (cluster, namespace, pod, container, instance) group_left
+                sum without (id, metrics_path, name, image, endpoint, job, node) (
+                  topk by (cluster, namespace, pod, container, instance) (1,
+                    increase(container_cpu_cfs_periods_total{job="kubelet", metrics_path="/metrics/cadvisor", container!="io-engine"}[5m])
+                  )
+                )
+                > ( 25 / 100 )
+              for: 15m
+              labels:
+                severity: info
+              annotations:
+                summary: Processes experience elevated CPU throttling.
+                description: '{{ $value | humanizePercentage }} throttling of CPU in namespace {{ $labels.namespace }} for container {{ $labels.container }} in pod {{ $labels.pod }}.'
+                runbook_url: https://runbooks.prometheus-operator.dev/runbooks/kubernetes/cputhrottlinghigh
 
   prometheusOperator:
     affinity: *critical
